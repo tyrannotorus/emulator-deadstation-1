@@ -142,7 +142,7 @@ void drawPreview(int ox)
 	const int hh = c.height() / 2;
 	const int pw = hw + S(4 * 2);
 	const int ph = hh + S(4 * 2 + 6 + 4);
-	int x = ox + c.width() - pw - ui::Padding;
+	int x = ox + c.width() - pw - ui::padding();
 	int y = (c.height() - ph) / 2;
 	c.roundRect(x, y, pw, ph, S(4), ui::White);
 	x += S(4);
@@ -220,8 +220,8 @@ void drawLink(int ox)
 	const std::string title = failed ? "Connection failed" : linkHeadline(s);
 	const std::string under = failed ? st.linkFailure : linkHint(s.via);
 	const bool shown = failed || title != "Connected";
-	const int x = ox + ui::Padding + ui::ButtonPadding;
-	const int width = c.width() - (ui::Padding + ui::ButtonPadding) * 2;
+	const int x = ox + ui::padding() + ui::buttonPadding();
+	const int width = c.width() - (ui::padding() + ui::buttonPadding()) * 2;
 	const std::vector<std::string> lines = ui::wrap(large, title, width);
 	std::vector<std::string> wrapped;
 	for (size_t start = 0, end; !under.empty() && start <= under.size(); start = end + 1)
@@ -234,8 +234,8 @@ void drawLink(int ox)
 	}
 	const int gap = wrapped.empty() ? 0 : S(4);
 	const int height = (int)lines.size() * large.lineHeight() + gap + (int)wrapped.size() * small.lineHeight();
-	const int top = ui::Padding + ui::PillSize;
-	int y = top + (c.height() - ui::Padding - ui::PillSize - top - height) / 2;
+	const int top = ui::padding() + ui::pillSize();
+	int y = top + (c.height() - ui::padding() - ui::pillSize() - top - height) / 2;
 	for (const std::string& l : lines)
 	{
 		c.text(large, l, x, y + large.ascent(), ui::White);
