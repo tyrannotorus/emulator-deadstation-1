@@ -19,6 +19,9 @@ A PlayStation 1 emulator targeting optimal performance on the Trimui Brick/Hamme
 # Credits
 - [PCSX ReARMed](https://github.com/libretro/pcsx_rearmed): the emulator Deadstation is built from.
 - [PSXRecomp](https://github.com/RetroPortingToolKit/psxrecomp): the PlayStation recompiler the recomp modules build on.
+- [malisx2](https://github.com/bmdhacks/malisx2): the Vulkan driver on the H700 handhelds, made for [ARMSX2](https://github.com/ARMSX2/ARMSX2).
+- [Mesa](https://mesa3d.org), through [armsx2-turnip](https://github.com/bmdhacks/armsx2-turnip): the shader compiler and Vulkan runtime malisx2 is built on.
+- [curl](https://curl.se) and [Mbed TLS](https://www.trustedfirmware.org/projects/mbed-tls/): the Recomp Store's downloads.
 
 ---
 
@@ -26,9 +29,11 @@ A PlayStation 1 emulator targeting optimal performance on the Trimui Brick/Hamme
 
 Notes for agents working on this repo. Everything above the line is the maintainer's: leave it as written.
 
-Deadstation 1 is a PlayStation emulator for the TrimUI Brick (NextUI, tg5040) only, as `Emus/tg5040/PS-DEADSTATION-1.pak`, built from PCSX ReARMed and
-shaped like [Deadcast](https://github.com/tyrannotorus/emulator-dreamcast-deadcast), the reference for its architecture. It draws with Vulkan on the Brick's PowerVR GE8300
-straight to the panel through fb0; SDL2 reads the pad and plays the audio. A recomp module is a separate executable that Deadstation hosts: it starts the module as a child process and
+Deadstation 1 is a PlayStation emulator for NextUI on the TrimUI Brick (tg5040) and the Anbernic H700 handhelds (h700: the RG40XXH so far), one pak for both,
+`Emus/<platform>/PS-DEADSTATION-1.pak`, built from PCSX ReARMed and shaped like [Deadcast](https://github.com/tyrannotorus/emulator-dreamcast-deadcast), the reference for its
+architecture. NextUI's `$PLATFORM` says which it runs on (`core/deadstation/device.*`). It draws with Vulkan straight to the panel through fb0, with no surface or swapchain: on the
+Brick's PowerVR GE8300 with its system driver, on an H700's Mali-G31 with [malisx2](https://github.com/bmdhacks/malisx2) (Mesa's panfrost-based Vulkan driver for Mali's kernel
+interface), shipped in the pak's `lib/` and opened directly, without a loader (`video.cpp`). SDL2 reads the pad and plays the audio. A recomp module is a separate executable that Deadstation hosts: it starts the module as a child process and
 sleeps until MENU, and the menu, the module's options and the store stay Deadstation's.
 
 ### Layout
@@ -37,22 +42,29 @@ sleeps until MENU, and the menu, the module's options and the store stay Deadsta
   (`main.cpp`), the Vulkan presenter and fb0 panel (`video.*`, `panel.*`), the on-screen text (`osd.*`), settings, controls, save states, the menu's emulator side, the link between two Bricks and the two-player lockstep (`netplay.*`).
 - `ui/`: the menu library, a submodule: pages, the module host, the store, and the tg5040 toolchain. Everything on the screen but the game is drawn on the CPU by it.
 - `store/`: the recomp modules the store lists (`registry.txt`). An Action rebuilds the list on the `store` branch, hourly if GitHub keeps to its schedule, so run it by hand after publishing a module.
-- `shell/brick/`: build and package scripts. `pak.json`: the Pak Store's entry.
+- `malisx2/`, `mesa/`: the H700's Vulkan driver and the Mesa it builds on, submodules, compiled by `shell/h700/build.sh` (its patch, headless WSI and glibc shims there too).
+- `core/ext/`: curl and Mbed TLS, built static into the binary by `shell/brick/build.sh` (an H700 has no libcurl, the Brick's lacks what the store needs).
+- `shell/brick/`: build and package scripts, for both handhelds (one binary). `pak.json`: the Pak Store's entry.
 
 Only source, build scripts and READMEs go in git; never disc images or anything made from them.
 
-An NTSC game runs at 59.85 Hz and the panel with it: the DSI's frame is 789 lines instead of 784 while it plays (`panel.cpp`, `FPS_NTSC` in `psxcounters.c`), so no frame is shown twice. Recomp modules run at the same rate, their sound mixed for the speaker (the SDK's README). The kernel's console is off while playing (`launch.sh`): its messages hold up the display's flip.
+An NTSC game runs at 59.85 Hz and the panel with it, so no frame is shown twice (`panel.cpp`, `FPS_NTSC` in `psxcounters.c`): on the Brick the DSI's frame is 789 lines
+instead of 784 while it plays; on an H700 the TCON's dots a line are matched, by 1% at most, to the rate measured, else left as they are. On an H700 fb0 keeps NextUI's mode, the 4:3
+picture centred in it (black either side on a wider screen), its frames in fb0's pages after NextUI's two, and each frame is written into its texture by the CPU
+(VK_EXT_host_image_copy: malisx2 copies a buffer into an image a texel a fragment). Recomp modules run at the same rate, their sound mixed for the speaker (the SDK's README). The kernel's console is off while playing (`launch.sh`): its messages hold up the display's flip.
 
 ### Build
 
-On an x86-64 Linux host with clang, lld, CMake, Ninja, Docker (only to copy the toolchain image's sysroot), `vulkan-headers`, `glslang` and `curl` (headers).
+On an x86-64 Linux host with clang, lld, CMake, Ninja, Docker (only to copy the toolchain image's sysroot), `vulkan-headers` and `glslang`; for the H700's driver also meson,
+Rust with its `aarch64-unknown-linux-gnu` target, `bindgen` and libclang.
 
 ```
 git submodule update --init ui
 ui/toolchain/toolchain.sh                # the tg5040 sysroot, out of ghcr.io/loveretro/tg5040-toolchain
-ui/toolchain/devlibs.sh SERIAL           # the Brick's libcurl.so.4, over adb
-shell/brick/build.sh                     # build-brick/deadstation/core/deadstation/deadstation
-shell/brick/package.sh                   # build-brick/PS-DEADSTATION-1.pak and PS-DEADSTATION-1.pak.zip
+git submodule update --init malisx2 mesa
+shell/h700/build.sh                      # build-h700/libvulkan_malisx2.so (meson, Rust's aarch64 target, bindgen)
+shell/brick/build.sh                     # build-brick/deadstation/core/deadstation/deadstation (curl and Mbed TLS from core/ext)
+shell/brick/package.sh                   # build-brick/PS-DEADSTATION-1.pak and PS-DEADSTATION-1.pak.zip, the driver in its lib/
 ```
 
 The core's sources and flags in `CMakeLists.txt` follow upstream's `Makefile.libretro` for aarch64.
@@ -73,9 +85,9 @@ The version is `project(deadstation VERSION ...)` in `CMakeLists.txt` and `versi
 
 ### Install
 
-Copy `build-brick/PS-DEADSTATION-1.pak` to the SD card's `Emus/tg5040/`. Games go in a folder such as `Roms/PlayStation (PS-DEADSTATION-1)/`: a disc (`.chd`, `.cue`, `.pbp`) or an `.m3u`. The BIOS goes in the pak's
+Copy `build-brick/PS-DEADSTATION-1.pak` to the SD card's `Emus/tg5040/` (the Brick) or `Emus/h700/` (an H700). Games go in a folder such as `Roms/PlayStation (PS-DEADSTATION-1)/`: a disc (`.chd`, `.cue`, `.pbp`) or an `.m3u`. The BIOS goes in the pak's
 `bios/`, else `Bios/PS`; it always plays, the PlayStation's startup screen first (no setting). Without one the core's built-in BIOS plays, with no startup screen. Settings, memory cards and save states are kept
-in `.userdata/tg5040/PS-DEADSTATION-1/`.
+in `.userdata/<platform>/PS-DEADSTATION-1/`.
 
 ### Controls
 
@@ -83,8 +95,11 @@ MENU opens Deadstation's menu (`ui/`, `core/deadstation/menu.cpp`): Continue, Sa
 core picked: the emulator's Console, Video, Audio, Controls and Local Multiplayer (each setting is saved as it changes), or the module's settings. Recomp Store lists every recomp module: download, update, delete. Updating the
 module being played says it requires a restart, and A restarts the game in the new version. Going back from Options with another core picked asks to restart: Okay starts the game again in it, Cancel puts the core back. Each core's
 options can be set from either core; Local Multiplayer, which plays in the emulator, asks for that restart first. FN2 saves a state, FN1 loads it; L1, L2, R1, R2, Select and Start are the PlayStation's. Controls remaps them all.
+On a handheld with two sticks (the RG40XXH) the pad is a DualShock: the sticks are its sticks, their clicks (FN1 and FN2 there, shown as L3 and R3) its L3 and R3, and no button saves or loads a state
+unless Controls gives it one. L1 + R1 + Select switches the DualShock between its analog and digital modes, as its ANALOG button did (the core's notice says which); a game that asks for analog mode gets
+it. An H700's pad comes numbered as the Brick's through NextUI's SDL.
 
 ### Two players
 
-Two Bricks over a USB-C cable or Bluetooth (`core/deadstation/link*`): both start the game again from its start and run it in lockstep (`netplay.*`). Each player brings a memory card: player 1's in slot 1, player 2's in slot 2 on both Bricks, each kept in its owner's file by its
+Two Bricks (not an H700 yet: its Local Multiplayer is greyed) over a USB-C cable or Bluetooth (`core/deadstation/link*`): both start the game again from its start and run it in lockstep (`netplay.*`). Each player brings a memory card: player 1's in slot 1, player 2's in slot 2 on both Bricks, each kept in its owner's file by its
 owner's Brick. Leaving lets the other Brick go on alone. Recomp modules don't play two-player.

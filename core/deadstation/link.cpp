@@ -2,6 +2,8 @@
 // the test, IP up and down), the follower's answers, IP over the link (dslink0) and the status the menu
 // shows.
 #include "link_core.h"
+#include "device.h"
+#include "log.h"
 
 #include <arpa/inet.h>
 #include <fcntl.h>
@@ -885,6 +887,12 @@ void resetStatus(Via via, State state)
 
 void start(Via via)
 {
+	// the Brick's own hardware (usbc0, its Bluetooth): never on an H700 handheld
+	if (device::h700())
+	{
+		DS_LOG("link: not on an H700 handheld");
+		return;
+	}
 	std::lock_guard<std::mutex> lock(threadMutex);
 	if (worker != nullptr)
 		return;

@@ -1,3 +1,10 @@
 [submodule "ui"]
 	path = ui
 	url = https://github.com/tyrannotorus/emulator-dead-ui-system.git
+[submodule "malisx2"]
+	path = malisx2
+	url = https://github.com/bmdhacks/malisx2.git
+[submodule "mesa"]
+	path = mesa
+	url = https://github.com/bmdhacks/armsx2-turnip.git
+	shallow = true
