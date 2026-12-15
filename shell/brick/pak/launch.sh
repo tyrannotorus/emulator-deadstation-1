@@ -57,6 +57,9 @@ sh "$SYSTEM_PATH/bin/governor.sh" auto
 if [ "$PLATFORM" = h700 ]; then
 	FB_GEOMETRY="$(fbset | sed -n 's/^[[:space:]]*geometry //p')"
 	FB_PAN="$(cat /sys/class/graphics/fb0/pan)"
+	# NextUI's own rows (its two pages) and a page's
+	FB_ROWS="$(cut -d, -f2 /sys/class/graphics/fb0/virtual_size)"
+	FB_HEIGHT="$(sed -n '1s/^[^x]*x\([0-9]*\).*/\1/p' /sys/class/graphics/fb0/modes)"
 fi
 
 # exit 86: the game's other core chosen in Options (Emulator or its recomp module): started again,
@@ -69,10 +72,19 @@ for run in 1 2 3 4 5; do
 done
 # NextUI's display mode again, should deadstation have been killed before restoring it
 if [ "$PLATFORM" = h700 ]; then
+	SHOWN="$(cut -d, -f2 /sys/class/graphics/fb0/pan)"
 	# shellcheck disable=SC2086
 	[ -n "$FB_GEOMETRY" ] && fbset -g $FB_GEOMETRY
-	# its page, or its first if that one is past its mode's (the kernel refuses it)
-	{ [ -n "$FB_PAN" ] && echo "$FB_PAN" > /sys/class/graphics/fb0/pan; } 2> /dev/null || echo 0,0 > /sys/class/graphics/fb0/pan
+	# The rule Deadstation's own end follows (Panel::restoreMode: what the screen shows stays up until NextUI draws), as far
+	# as a shell can, which only pans (its read of fb0 can be stale, so it copies no picture): a page within NextUI's two is
+	# left on the screen; one past them (deadstation killed before putting NextUI's back): NextUI's page as found, or its
+	# first if that one is past its mode's (the kernel refuses it)
+	if [ -n "$SHOWN" ] && [ -n "$FB_ROWS" ] && [ -n "$FB_HEIGHT" ] && [ "$SHOWN" -le "$FB_HEIGHT" ] \
+		&& [ $((SHOWN + FB_HEIGHT)) -le "$FB_ROWS" ]; then
+		echo "0,$SHOWN" > /sys/class/graphics/fb0/pan 2> /dev/null
+	else
+		{ [ -n "$FB_PAN" ] && echo "$FB_PAN" > /sys/class/graphics/fb0/pan; } 2> /dev/null || echo 0,0 > /sys/class/graphics/fb0/pan
+	fi
 else
 	command -v fbset > /dev/null && fbset -g 1024 768 1024 16384 32
 fi

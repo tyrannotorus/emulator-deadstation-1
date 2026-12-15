@@ -29,7 +29,7 @@ A PlayStation 1 emulator targeting optimal performance on the Trimui Brick/Hamme
 
 Notes for agents working on this repo. Everything above the line is the maintainer's: leave it as written.
 
-Deadstation 1 is a PlayStation emulator for NextUI on the TrimUI Brick (tg5040) and the Anbernic H700 handhelds (h700: the RG40XXH so far), one pak for both,
+Deadstation 1 is a PlayStation emulator for NextUI on the TrimUI Brick (tg5040) and the Anbernic H700 handhelds (h700: the RG40XXH and the RG SP), one pak for both,
 `Emus/<platform>/PS-DEADSTATION-1.pak`, built from PCSX ReARMed and shaped like [Deadcast](https://github.com/tyrannotorus/emulator-dreamcast-deadcast), the reference for its
 architecture. NextUI's `$PLATFORM` says which it runs on (`core/deadstation/device.*`). It draws with Vulkan straight to the panel through fb0, with no surface or swapchain: on the
 Brick's PowerVR GE8300 with its system driver, on an H700's Mali-G31 with [malisx2](https://github.com/bmdhacks/malisx2) (Mesa's panfrost-based Vulkan driver for Mali's kernel
