@@ -99,7 +99,7 @@ in `.userdata/<platform>/PS-DEADSTATION-1/`.
 ### Controls
 
 MENU opens Deadstation's menu (`ui/`, `core/deadstation/menu.cpp`): Continue, Save and Load (ten slots, with pictures; the emulator's only), Options, Recomp Store and Quit. Options holds Core and, under it, the options of the
-core picked: the emulator's Console, Video, Audio, Controls and Local Multiplayer (each setting is saved as it changes), or the module's settings. Recomp Store lists every recomp module: download, update, delete. Updating the
+core picked: the emulator's Console, Emulator, Controls and Local Multiplayer (each setting is saved as it changes), or the module's settings. Recomp Store lists every recomp module: download, update, delete. Updating the
 module being played says it requires a restart, and A restarts the game in the new version. Going back from Options with another core picked asks to restart: Okay starts the game again in it, Cancel puts the core back. Each core's
 options can be set from either core; Local Multiplayer, which plays in the emulator, asks for that restart first. FN2 saves a state, FN1 loads it; L1, L2, R1, R2, Select and Start are the PlayStation's. Controls remaps them all: A clears a control, and sets an empty one. Save as default, there and on
 the settings pages, is for every game: what other games had of their own is dropped. Fast Forward (no button until one is set) runs the game as fast as it can while held, without sound, drawing only the frames the
