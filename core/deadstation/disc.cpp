@@ -1,8 +1,11 @@
 #include "disc.h"
 #include "log.h"
+#include "netplay.h"
+#include "osd.h"
 
 #include <libchdr/chd.h>
 #include <libchdr/cdrom.h>
+#include <libretro.h>
 
 #include <algorithm>
 #include <cctype>
@@ -12,6 +15,7 @@
 #include <fstream>
 #include <functional>
 #include <strings.h>
+#include <unistd.h>
 #include <vector>
 
 namespace deadstation::disc
@@ -255,6 +259,89 @@ std::string id(const std::string& path)
 	if (id.empty())
 		DS_LOG("disc: no id (%s): its settings are the defaults", why.c_str());
 	return id;
+}
+
+namespace
+{
+
+retro_disk_control_ext_callback drive {};
+int chosen = -1;		// Change Disc's pick, put in as the menu closes
+
+int count()
+{
+	return drive.get_num_images != nullptr ? (int)drive.get_num_images() : 0;
+}
+
+bool present(int index)
+{
+	char path[4096] = "";
+	return drive.get_image_path((unsigned)index, path, sizeof(path)) && access(path, R_OK) == 0;
+}
+
+std::string discName(int index)
+{
+	return "Disc " + std::to_string(index + 1);
+}
+
+}	// namespace
+
+void setDrive(const retro_disk_control_ext_callback *control)
+{
+	drive = control != nullptr ? *control : retro_disk_control_ext_callback {};
+}
+
+bool changeable()
+{
+	return count() > 1 && !netplay::active();
+}
+
+std::vector<std::string> names()
+{
+	std::vector<std::string> list;
+	for (int i = 0; i < count(); i++)
+		list.push_back(discName(i) + (present(i) ? "" : " (not found)"));
+	return list.size() > 1 ? list : std::vector<std::string> { "Disc 1" };
+}
+
+int picked()
+{
+	if (count() < 2)
+		return 0;
+	return chosen >= 0 ? chosen : std::min((int)drive.get_image_index(), count() - 1);
+}
+
+void pick(int index)
+{
+	chosen = index;
+}
+
+void unpick()
+{
+	chosen = -1;
+}
+
+void menuClosed(bool toGame)
+{
+	const int index = chosen;
+	chosen = -1;
+	if (!toGame || index < 0 || !changeable() || index >= count())
+		return;
+	const unsigned now = drive.get_image_index();
+	if ((unsigned)index == now)
+		return;
+	if (!present(index))
+	{
+		DS_LOG("disc: %s picked, its file not found", discName(index).c_str());
+		osd::notify(discName(index) + " not found", 3000);
+		return;
+	}
+	drive.set_eject_state(true);
+	const bool in = drive.set_image_index((unsigned)index);
+	if (!in)
+		drive.set_image_index(now);
+	drive.set_eject_state(false);
+	DS_LOG("disc: %s %s", discName(index).c_str(), in ? "put in" : "could not be read: the one before put back");
+	osd::notify(discName(index) + (in ? "" : " could not be read"), in ? 2000 : 3000);
 }
 
 }

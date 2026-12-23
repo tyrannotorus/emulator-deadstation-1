@@ -2,6 +2,7 @@
 #include "controls.h"
 #include "device.h"
 #include "dead_ui.h"
+#include "disc.h"
 #include "link.h"
 #include "netplay.h"
 #include "log.h"
@@ -124,7 +125,10 @@ Screen bindingsScreen()
 		screen.items.push_back(std::move(item));
 	}
 	if (options::hasGame())
-		screen.items.push_back(ui::saveAsDefaultEntry("Use these controls for all games.", controls::saveAsDefault));
+		screen.items.push_back(ui::saveAsDefaultEntry("Use these controls for every game.", [] {
+			if (!controls::saveAsDefault())
+				ui::message("Not saved for every game.");
+		}));
 	refreshBindings(screen);
 	return screen;
 }
@@ -420,6 +424,8 @@ bool loadState()
 		ui::message("The game could not be loaded.");
 		return false;
 	}
+	// (the state's disc, not one picked before the load)
+	disc::unpick();
 	return true;
 }
 
@@ -564,6 +570,7 @@ Result frame()
 	st.link = false;
 	st.frame.clear();
 	st.preview.clear();
+	disc::menuClosed(result == ui::Result::Resume);
 	switch (result)
 	{
 	case ui::Result::Quit:

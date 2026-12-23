@@ -25,16 +25,18 @@ Kind detect()
 	exit(1);
 }
 
-// an H700's pad ("ANBERNIC-keys") reporting both sticks' axes
+// a Brick Pro, or an H700's pad ("ANBERNIC-keys") reporting both sticks' axes
 bool sticksFound()
 {
-	if (brick())
+	if (brick() && !brickPro())
 		return false;
 	if (const char *test = getenv("DEADSTATION_STICKS"); test != nullptr && strcmp(test, "0") == 0)
 	{
 		DS_LOG("test: no sticks (DEADSTATION_STICKS=0)");
 		return false;
 	}
+	if (brickPro())
+		return true;
 	for (int i = 0; i < 16; i++)
 	{
 		char path[32], name[128] = {};
@@ -68,6 +70,15 @@ Kind kind()
 const char *platformName()
 {
 	return brick() ? "tg5040" : "h700";
+}
+
+bool brickPro()
+{
+	static const bool pro = [] {
+		const char *name = getenv("DEVICE");
+		return brick() && name != nullptr && strcmp(name, "brickpro") == 0;
+	}();
+	return pro;
 }
 
 std::string vulkanDriver()

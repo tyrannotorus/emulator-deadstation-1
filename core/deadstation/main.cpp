@@ -156,6 +156,13 @@ bool environment(unsigned cmd, void *data)
 			osd::notify(message->msg, (int)message->duration);
 		return true;
 	}
+	// a game on several discs (Console's Change Disc)
+	case RETRO_ENVIRONMENT_GET_DISK_CONTROL_INTERFACE_VERSION:
+		*(unsigned *)data = 1;
+		return true;
+	case RETRO_ENVIRONMENT_SET_DISK_CONTROL_EXT_INTERFACE:
+		disc::setDrive((const retro_disk_control_ext_callback *)data);
+		return true;
 	case RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK:
 		// the core's auto frame skip (always on, settings.cpp): told before each frame how full the audio queue is
 		audioStatus = data != nullptr ? ((const retro_audio_buffer_status_callback *)data)->callback : nullptr;
@@ -170,10 +177,8 @@ void videoRefresh(const void *data, unsigned width, unsigned height, size_t pitc
 	// a two-player start: its page stays up until the other Brick is heard (the first frames run without it)
 	if (netplay::active() && !netplay::heardPeer())
 		return;
-	// the first frame takes the start page down
-	if (data != nullptr && menu::starting())
-		menu::endStart();
 	// data == nullptr: the same frame again; the screen keeps the last one
+	static bool undrawn = false;
 	if (data != nullptr)
 	{
 		static unsigned lastW, lastH;
@@ -183,9 +188,19 @@ void videoRefresh(const void *data, unsigned width, unsigned height, size_t pitc
 			lastW = width;
 			lastH = height;
 		}
-		video.frame(data, width, height, pitch, pixelFormat);
-		presented++;
+		video.keep(data, width, height, pitch, pixelFormat);
+		undrawn = true;
 	}
+	// Fast Forward: a frame the panel has no room for waits for it, the next one taking its place (drawing each would hold the
+	// game to the panel's rate)
+	if (!undrawn || (fastForward && !video.hasRoom()))
+		return;
+	undrawn = false;
+	// the first frame takes the start page down
+	if (menu::starting())
+		menu::endStart();
+	video.again();
+	presented++;
 }
 
 void audioSample(int16_t left, int16_t right)
@@ -811,10 +826,13 @@ int main(int argc, char **argv)
 		// the core's auto frame skip: the queue's level, and whether the sound may run dry: this frame starts more
 		// than 4 ms late (the last ran over its period) with less than a third of the queue's 100 ms left; the core
 		// then skips drawing it to catch up. Never on time: the loop waits for the next frame's time whatever the core
-		// took, so a skip could not help (the queue itself sits at 15-30 ms at full speed, Bloody Roar II 2026-11-07)
-		if (audioStatus != nullptr)
+		// took, so a skip could not help (the queue itself sits at 15-30 ms at full speed, Bloody Roar II 2026-11-07).
+		// Fast Forward: the frames the panel has no room for skipped, not drawn for nothing (videoRefresh)
+		if (audioStatus != nullptr && fastForward)
+			audioStatus(true, 0, !video.hasRoom());
+		else if (audioStatus != nullptr)
 		{
-			const bool active = audioDevice != 0 && !fastForward;
+			const bool active = audioDevice != 0;
 			const uint32_t queued = active ? SDL_GetQueuedAudioSize(audioDevice) : 0;
 			const bool low = active && secondsBetween(next, before) > 0.004 && queued < audioLimit / 3;
 			audioStatus(active, active ? (unsigned)std::min<uint64_t>(100, (uint64_t)queued * 100 / audioLimit) : 0, low);

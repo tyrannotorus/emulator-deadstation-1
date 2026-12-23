@@ -3,6 +3,7 @@
 // is no BIOS file.
 #include "options.h"
 #include "device.h"
+#include "disc.h"
 
 namespace deadui::options
 {
@@ -14,6 +15,9 @@ const std::vector<Page>& pages()
 			{ "core", "pcsx_rearmed_region", "Region", "Applies on restart.",
 					{ { "Auto", 0 }, { "NTSC", 1 }, { "PAL", 2 } }, false, 1 },
 			{ "core", "pcsx_rearmed_cd_turbo", "Fast CD-ROM", "Faster disc loading.", { { "Off", 0 }, { "On", 1 } }, false, 1 },
+		}, {}, {
+			{ "Change Disc", "Changes as the menu closes.", deadstation::disc::names, deadstation::disc::picked,
+					deadstation::disc::pick, deadstation::disc::changeable },
 		} },
 		{ "Emulator", "Deadstation settings.", {
 			{ "deadstation", "ShowFPS", "Show FPS", "Frame rate overlay.", { { "Off", 0 }, { "On", 1 } }, true, 0 },

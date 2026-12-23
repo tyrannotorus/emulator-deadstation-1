@@ -17,7 +17,7 @@
   "launch": "launch.sh",
   "version": "1.1.0",
   "changelog": {
-    "1.1.0": "- H700 device support (RG40XXH)\n- DualShock analog on handhelds with sticks",
+    "1.1.0": "- H700 device support (RG40XXH, RG SP)\n- DualShock analog on handhelds with sticks (RG40XXH, Brick Pro)\n- Multi-disc games: Options > Console > Change Disc\n- Save as default applies to every game\n- Faster Fast Forward\n- Controls: A clears or sets a button\n- Fixed switching cores five times quitting to NextUI",
     "1.0.2": "- Added Per-game settings\n- Added Fast CD-ROM\n- 1024x768 by default",
     "1.0.1": "- Smoother menus",
     "1.0.0": "- PlayStation games at full speed\n- Local multiplayer: two Bricks over USB-C or Bluetooth\n- In-app Recomp Store: Rally Cross and Tekken 3"

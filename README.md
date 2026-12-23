@@ -36,6 +36,13 @@ Brick's PowerVR GE8300 with its system driver, on an H700's Mali-G31 with [malis
 interface), shipped in the pak's `lib/` and opened directly, without a loader (`video.cpp`). SDL2 reads the pad and plays the audio. A recomp module is a separate executable that Deadstation hosts: it starts the module as a child process and
 sleeps until MENU, and the menu, the module's options and the store stay Deadstation's.
 
+From the sibling projects, whose READMEs ask for these lines where their code is copied, adapted or read for ours:
+
+- [Deadcast](https://github.com/tyrannotorus/emulator-dreamcast-deadcast) by tyrannotorus: its architecture; Change Disc's row and rules
+- [Flycast](https://github.com/flyinghead/flycast) by flyinghead: the basis for Deadcast
+- [Deadstation Portable](https://github.com/tyrannotorus/emulator-deadstation-portable) by tyrannotorus: saving the controls as every game's default
+- [PPSSPP](https://github.com/hrydgard/ppsspp) by hrydgard: the basis for Deadstation Portable
+
 ### Layout
 
 - `core/`: PCSX ReARMed (libretro/pcsx_rearmed; pruned to what the Brick builds). Its libretro interface is linked in, not loaded. Deadstation's own code is in `core/deadstation/`: the frame loop
@@ -94,10 +101,17 @@ in `.userdata/<platform>/PS-DEADSTATION-1/`.
 MENU opens Deadstation's menu (`ui/`, `core/deadstation/menu.cpp`): Continue, Save and Load (ten slots, with pictures; the emulator's only), Options, Recomp Store and Quit. Options holds Core and, under it, the options of the
 core picked: the emulator's Console, Video, Audio, Controls and Local Multiplayer (each setting is saved as it changes), or the module's settings. Recomp Store lists every recomp module: download, update, delete. Updating the
 module being played says it requires a restart, and A restarts the game in the new version. Going back from Options with another core picked asks to restart: Okay starts the game again in it, Cancel puts the core back. Each core's
-options can be set from either core; Local Multiplayer, which plays in the emulator, asks for that restart first. FN2 saves a state, FN1 loads it; L1, L2, R1, R2, Select and Start are the PlayStation's. Controls remaps them all.
-On a handheld with two sticks (the RG40XXH) the pad is a DualShock: the sticks are its sticks, their clicks (FN1 and FN2 there, shown as L3 and R3) its L3 and R3, and no button saves or loads a state
-unless Controls gives it one. L1 + R1 + Select switches the DualShock between its analog and digital modes, as its ANALOG button did (the core's notice says which); a game that asks for analog mode gets
+options can be set from either core; Local Multiplayer, which plays in the emulator, asks for that restart first. FN2 saves a state, FN1 loads it; L1, L2, R1, R2, Select and Start are the PlayStation's. Controls remaps them all: A clears a control, and sets an empty one. Save as default, there and on
+the settings pages, is for every game: what other games had of their own is dropped. Fast Forward (no button until one is set) runs the game as fast as it can while held, without sound, drawing only the frames the
+panel has room for.
+On a handheld with two sticks (the RG40XXH, and the Brick Pro by NextUI's `$DEVICE`) the pad is a DualShock: the sticks are its sticks, their clicks (numbered as the Brick's FN1 and FN2, shown as L3 and R3) its L3 and R3, and
+no button saves or loads a state unless Controls gives it one. L1 + R1 + Select switches the DualShock between its analog and digital modes, as its ANALOG button did (the core's notice says which); a game that asks for analog mode gets
 it. An H700's pad comes numbered as the Brick's through NextUI's SDL.
+
+### Games on several discs
+
+An `.m3u` naming the discs, one a line, or a `.pbp` holding them: Options > Console > Change Disc picks one, put in as the menu closes (`core/deadstation/disc.*`, through the core's disc control interface). A save state
+records the disc in the drive and puts it back as it loads. The memory card goes by the `.m3u`'s name and the game's own settings by its first disc's id, so all its discs share them.
 
 ### Two players
 

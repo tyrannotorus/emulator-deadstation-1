@@ -1,7 +1,7 @@
 // The handheld's controls (the Brick's trimui_inputd Xbox 360 pad, an H700's gpio pad, both through SDL's joystick API with
 // the same numbers) and what each does: the PlayStation's buttons and Deadstation's own functions, remapped in Options >
 // Controls and kept for each game (games/<disc id>.controls.cfg), else in <home>/controls.cfg. MENU is always the menu.
-// A handheld with sticks (the RG40XXH: device::hasSticks) plays a DualShock: its sticks the DualShock's (fixed), its stick
+// A handheld with sticks (the RG40XXH, the Brick Pro: device::hasSticks) plays a DualShock: its sticks the DualShock's (fixed), its stick
 // clicks L3 and R3 (remappable, as the other buttons).
 #pragma once
 #include <SDL.h>
@@ -32,8 +32,9 @@ struct Control
 const std::vector<Control>& list();
 
 // the game's own controls (options::gameFile, games/<disc id>.controls.cfg: each change kept there), else the defaults
-// (<home>/controls.cfg, which saveAsDefault() writes from the game's, the game then following them)
-void saveAsDefault();
+// (<home>/controls.cfg, which saveAsDefault() writes from the game's; every game's own are then deleted, so that all follow
+// it; false if that could not be done)
+bool saveAsDefault();
 void load();				// the game's, else the defaults, else the built-in ones
 int binding(Function f);
 std::string inputName(int input);

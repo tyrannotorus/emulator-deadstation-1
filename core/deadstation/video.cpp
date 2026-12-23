@@ -353,7 +353,7 @@ void Video::makeTextures(Format format)
 	texturesMade = true;
 }
 
-void Video::frame(const void *data, unsigned width, unsigned height, size_t pitch, Format format)
+void Video::keep(const void *data, unsigned width, unsigned height, size_t pitch, Format format)
 {
 	if (!isReady || data == nullptr || width == 0 || height == 0)
 		return;
@@ -368,13 +368,22 @@ void Video::frame(const void *data, unsigned width, unsigned height, size_t pitc
 	lastWidth = width;
 	lastHeight = height;
 	lastFormat = format;
-	draw(width, height, format, true);
 }
 
 void Video::again()
 {
 	if (isReady && !last.empty())
 		draw(lastWidth, lastHeight, lastFormat, true);
+}
+
+bool Video::hasRoom()
+{
+	{
+		std::lock_guard<std::mutex> lock(submitMutex);
+		if (!submitJobs.empty())
+			return false;
+	}
+	return isReady && screen.writable(next);
 }
 
 void Video::submitNow(const SubmitJob& job)

@@ -58,10 +58,12 @@ public:
 	VideoLayer::Target layerTarget() const;
 	void setLayer(VideoLayer *l) { layer = l; }
 
-	// a frame from the core: width x height pixels, pitch bytes per row
-	void frame(const void *data, unsigned width, unsigned height, size_t pitch, Format format);
-	// the last frame again (text changed while the game repeats its frame)
+	// a frame from the core, kept as the last one: width x height pixels, pitch bytes per row
+	void keep(const void *data, unsigned width, unsigned height, size_t pitch, Format format);
+	// the last frame drawn: as it is given, or again (text changed while the game repeats its frame)
 	void again();
+	// a frame given now would not wait for the panel or the GPU (Fast Forward draws only those)
+	bool hasRoom();
 	// the device, for another user of the GPU: it submits its work to the same queue before
 	// each frameImage
 	struct Device
@@ -87,7 +89,7 @@ public:
 	uint32_t lastPage() const { return lastPageGiven; }
 	// the last frame as RGB24 (the menu's backdrop, a save state's picture)
 	bool lastFrame(std::vector<uint8_t>& rgb, int& width, int& height) const;
-	// seconds spent waiting in frame() for a page (the panel, the GPU) since the last call
+	// seconds spent waiting in again() for a page (the panel, the GPU) since the last call
 	double takeWaited() { const double w = waited; waited = 0; return w; }
 
 	// Submissions on a thread of their own (a recomp module's host; before init): the driver's work for a submission (its

@@ -64,6 +64,8 @@ public:
 	// before a frame is recorded into page: until it may be written (off the screen) and at most one
 	// frame waits to be shown
 	void waitWritable(uint32_t page);
+	// waitWritable and waitDrawn would not wait now
+	bool writable(uint32_t page);
 	// the GPU done with every frame queued for this page. This thread alone waits on their fences: the driver releases a fence's kernel handle as a wait on it ends, so two threads
 	// ending their waits on one fence release it twice (PVRSRV_FENCE_SERVER already freed, in dmesg)
 	void waitDrawn(uint32_t page);

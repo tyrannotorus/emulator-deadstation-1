@@ -473,6 +473,12 @@ void Panel::waitWritable(uint32_t)
 	changed.wait(lock, [this] { return queuedCount - shownCount < 2; });
 }
 
+bool Panel::writable(uint32_t page)
+{
+	std::lock_guard<std::mutex> lock(mutex);
+	return queuedCount - shownCount < 2 && drawnFor[page] == queuedFor[page];
+}
+
 void Panel::waitDrawn(uint32_t page)
 {
 	std::unique_lock<std::mutex> lock(mutex);

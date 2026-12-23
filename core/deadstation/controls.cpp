@@ -1,16 +1,21 @@
 #include "controls.h"
 #include "dead_ui.h"
 #include "device.h"
+#include "log.h"
 
 #include <libretro.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <dirent.h>
 #include <fstream>
 #include <map>
 #include <sys/stat.h>
+#include <unistd.h>
 
 namespace deadstation::controls
 {
@@ -18,14 +23,16 @@ namespace
 {
 
 // the Brick's buttons as SDL numbers them; an H700's the same, its L3 and R3 (the stick clicks, where it has sticks) the
-// Brick's FN1 and FN2
+// Brick's FN1 and FN2; a Brick Pro's L3 and R3 those too, its FN1 and FN2 (L4 and R4) two more
 enum : int { PadB = 0, PadA = 1, PadY = 2, PadX = 3, PadL1 = 4, PadR1 = 5, PadSelect = 6, PadStart = 7,
-	PadFn1 = 9, PadFn2 = 10, PadMinus = 13, PadPlus = 14 };
+	PadFn1 = 9, PadFn2 = 10, PadL4 = 11, PadR4 = 12, PadMinus = 13, PadPlus = 14 };
 enum : int { AxisL2 = 2, AxisR2 = 5 };
 // the sticks, where there are some: the left on axes 0 and 1, the right on 3 and 4, right and down positive
 enum : int { AxisLeftX = 0, AxisLeftY = 1, AxisRightX = 3, AxisRightY = 4 };
 // their radial dead zone, as Deadcast plays its stick (its mappings' dead_zone 10)
 constexpr float StickDeadZone = 0.10f;
+// a Brick Pro's sticks reach about this far each way (an H700's SDL's whole range)
+constexpr float BrickProReach = 30000.f;
 
 const std::vector<Control> Controls {
 	{ Up, "Up", "" }, { Down, "Down", "" }, { Left, "Left", "" }, { Right, "Right", "" },
@@ -69,18 +76,65 @@ std::string path()
 }
 
 // the game's own: games/<disc id>.controls.cfg, "" without a game
+const std::string GameSuffix = ".controls.cfg";
 std::string gamePath()
 {
-	return options::gameFile(".controls.cfg");
+	return options::gameFile(GameSuffix);
 }
 
-void writeTo(const std::string& file)
+// the controls written beside the file, then in its place (a game's file: its folder made first); false if they can't be
+bool writeTo(const std::string& file)
 {
 	if (file == gamePath())
 		mkdir((recomp::home() + "/games").c_str(), 0755);
-	std::ofstream out(file, std::ios::trunc);
+	const std::string temp = file + ".new";
+	FILE *out = std::fopen(temp.c_str(), "w");
+	if (out == nullptr)
+	{
+		DS_LOG("controls: %s cannot be written: %s", temp.c_str(), strerror(errno));
+		return false;
+	}
 	for (const Control& c : list())
-		out << c.name << " = " << bindings[c.function] << "\n";
+		std::fprintf(out, "%s = %d\n", c.name, bindings[c.function]);
+	bool written = std::fflush(out) == 0 && fsync(fileno(out)) == 0;
+	written = std::fclose(out) == 0 && written;
+	if (!written || std::rename(temp.c_str(), file.c_str()) != 0)
+	{
+		DS_LOG("controls: %s cannot be written: %s", file.c_str(), strerror(errno));
+		std::remove(temp.c_str());
+		return false;
+	}
+	return true;
+}
+
+// every game's own controls deleted; false if any can't be
+bool deleteGames()
+{
+	const std::string folder = recomp::home() + "/games";
+	DIR *dir = opendir(folder.c_str());
+	if (dir == nullptr)
+	{
+		if (errno == ENOENT)
+			return true;
+		DS_LOG("controls: %s cannot be read: %s", folder.c_str(), strerror(errno));
+		return false;
+	}
+	std::vector<std::string> files;
+	while (const dirent *entry = readdir(dir))
+	{
+		const std::string name = entry->d_name;
+		if (name.size() > GameSuffix.size() && name.compare(name.size() - GameSuffix.size(), GameSuffix.size(), GameSuffix) == 0)
+			files.push_back(folder + "/" + name);
+	}
+	closedir(dir);
+	bool deleted = true;
+	for (const std::string& file : files)
+		if (std::remove(file.c_str()) != 0)
+		{
+			DS_LOG("controls: %s cannot be deleted: %s", file.c_str(), strerror(errno));
+			deleted = false;
+		}
+	return deleted;
 }
 
 // a change: for the game (without one, the defaults)
@@ -103,17 +157,14 @@ const std::vector<Control>& list()
 	return shown;
 }
 
-void saveAsDefault()
+bool saveAsDefault()
 {
-	writeTo(path());
-	if (!gamePath().empty())
-		remove(gamePath().c_str());
+	// the games' own only once the default is written: a failed write loses nothing
+	return writeTo(path()) && deleteGames();
 }
 
 void load()
 {
-	for (int i = 0; i < Count; i++)
-		bindings[i] = defaults(i);
 	// the game's, else the defaults
 	const std::string own = gamePath();
 	std::ifstream in(!own.empty() && std::ifstream(own).good() ? own : path());
@@ -123,6 +174,15 @@ void load()
 		const size_t eq = line.find(" = ");
 		if (eq != std::string::npos)
 			read[line.substr(0, eq)] = std::atoi(line.c_str() + eq + 3);
+	}
+	// a control the file lacks: its default, unless the file gives that input to another (a Brick Pro's, from before its stick
+	// clicks were L3 and R3)
+	for (int i = 0; i < Count; i++)
+	{
+		bindings[i] = defaults(i);
+		for (const auto& [name, input] : read)
+			if (input == bindings[i])
+				bindings[i] = None;
 	}
 	for (const Control& c : list())
 		if (auto r = read.find(c.name); r != read.end())
@@ -148,8 +208,10 @@ std::string inputName(int input)
 	case PadSelect: return "SELECT";
 	case PadStart: return "START";
 	case MenuButton: return "MENU";
-	case PadFn1: return device::h700() ? "L3" : "FN1";
-	case PadFn2: return device::h700() ? "R3" : "FN2";
+	case PadFn1: return device::h700() || device::brickPro() ? "L3" : "FN1";
+	case PadFn2: return device::h700() || device::brickPro() ? "R3" : "FN2";
+	case PadL4: return "L4";
+	case PadR4: return "R4";
 	case PadMinus: return "MINUS";
 	case PadPlus: return "PLUS";
 	case HatUp: return "UP";
@@ -228,8 +290,9 @@ Sticks sticks()
 	s.raw[2] = SDL_JoystickGetAxis(pad, AxisRightX);
 	s.raw[3] = SDL_JoystickGetAxis(pad, AxisRightY);
 	// each stick's radial dead zone, each axis rescaled from the zone's edge, to the core's full range
-	const auto stick = [](int rawX, int rawY, int16_t& outX, int16_t& outY) {
-		const float x = std::clamp(rawX / 32767.f, -1.f, 1.f), y = std::clamp(rawY / 32767.f, -1.f, 1.f);
+	const float reach = device::brickPro() ? BrickProReach : 32767.f;
+	const auto stick = [reach](int rawX, int rawY, int16_t& outX, int16_t& outY) {
+		const float x = std::clamp(rawX / reach, -1.f, 1.f), y = std::clamp(rawY / reach, -1.f, 1.f);
 		const float r = std::sqrt(x * x + y * y);
 		outX = outY = 0;
 		if (r < StickDeadZone || r <= 0.f)
