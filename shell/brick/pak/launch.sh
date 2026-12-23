@@ -46,9 +46,9 @@ echo 1 >/proc/sys/kernel/printk || echo "Deadstation: the kernel's console is st
 # NextUI starts paks at its performance clock; run at its Auto, as its own emulators do
 sh "$SYSTEM_PATH/bin/governor.sh" auto
 
-# exit 86: the game's other core chosen in Options (Emulator or its recomp module): started again,
-# deadstation hosting the module when that is the core (ui/src/host.h); a few times at most
-for run in 1 2 3 4 5; do
+# exit 86: the game's other core chosen in Options (Emulator or its recomp module): started again, deadstation hosting the
+# module when that is the core (ui/src/host.h), as often as the player switches (each exit 86 is a press in a menu)
+while :; do
 	"$PAK_DIR/deadstation" "$ROM"
 	code=$?
 	echo "Deadstation: deadstation exited with $code"
