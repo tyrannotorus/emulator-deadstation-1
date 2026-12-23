@@ -28,8 +28,6 @@ const std::vector<Page>& pages()
 					false, 1 },
 			{ "deadstation", "Smoothing", "Smoothing", "Picture scaling.",
 					{ { "Sharp", 0 }, { "Smooth", 1 } }, false, 1 },
-			{ "core", "pcsx_rearmed_spu_interpolation", "Audio Interpolation", "Sound smoothing.",
-					{ { "Simple", 0 }, { "Gaussian", 1 }, { "Cubic", 2 }, { "Off", 3 } }, false, 0 },
 		} },
 	};
 	return list;
