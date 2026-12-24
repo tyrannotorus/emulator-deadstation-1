@@ -1,17 +1,20 @@
 # Deadstation 1
-A PlayStation 1 emulator targeting optimal performance on the Trimui Brick/Hammer.
+A PlayStation 1 emulator, based on [PCSX ReARMed](https://github.com/libretro/pcsx_rearmed), targeting optimal performance on the Trimui Brick/Hammer and Anbernic H700 devices.
 
 <img width="1024" height="768" alt="Tekken 3 (US) recomp 19761108-051948 66" src="https://github.com/user-attachments/assets/51597294-b069-4101-ae31-63303836057c" />
 <img width="1024" height="768" alt="Rally Cross (USA) recomp 19761108-052158 31" src="https://github.com/user-attachments/assets/102b35bd-2eed-4daf-b470-15610a93726a" />
 <img width="1024" height="768" alt="Return Fire (US) emu 19761108-052430 30" src="https://github.com/user-attachments/assets/7b962357-9174-4d81-9ccc-2f3e91bf7a9e" />
 
 # Features
-- Demanding games like Bloody Roar II play at full speed at 1024x768.
-- USB-C / Bluetooth device-to-device two-player.
+- All (known and tested) games run at full-speed on TrimUI Brick/Hammer and Anbernic H700 devices.
 - In-app Recomp store for game mods
 
-# Supported Devices
-## Trimui Brick/Hammer
+## Installation to Trimui Brick/Hammers
+1. Install Deadstation via the [NextUI](https://github.com/LoveRetro/NextUI) [Pak Store](https://github.com/LoveRetro/nextui-pak-store).
+2. Put PlayStation roms in a `/Roms/PlayStation (PS-DEADSTATION-1)/` folder on your SD Card.
+3. Put a PlayStation BIOS (such as `scph1001.bin`) in the `/Emus/tg5040/PS-DEADSTATION-1.pak/bios/` folder on your SD Card.
+
+## Installation to Anbernic Devices (H700 Chipsets)
 1. Install Deadstation via the [NextUI](https://github.com/LoveRetro/NextUI) [Pak Store](https://github.com/LoveRetro/nextui-pak-store).
 2. Put PlayStation roms in a `/Roms/PlayStation (PS-DEADSTATION-1)/` folder on your SD Card.
 3. Put a PlayStation BIOS (such as `scph1001.bin`) in the `/Emus/tg5040/PS-DEADSTATION-1.pak/bios/` folder on your SD Card.
