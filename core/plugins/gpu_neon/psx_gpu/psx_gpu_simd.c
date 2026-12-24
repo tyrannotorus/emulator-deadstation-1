@@ -2263,6 +2263,7 @@ void setup_spans_up_down(psx_gpu_struct *psx_gpu, vertex_struct *v_a,
                                                                                \
   psx_gpu->num_blocks = num_blocks                                             \
 
+#ifndef __aarch64__ // psx_gpu_simd_a64.h
 void setup_blocks_shaded_textured_dithered_swizzled_indirect(psx_gpu_struct
  *psx_gpu)
 {
@@ -2302,6 +2303,8 @@ void setup_blocks_unshaded_textured_dithered_unswizzled_indirect(psx_gpu_struct
 #endif
   setup_blocks_do(unshaded, textured, dithered, unswizzled, indirect);
 }
+
+#endif
 
 void setup_blocks_unshaded_untextured_undithered_unswizzled_indirect(
  psx_gpu_struct *psx_gpu)
@@ -2730,6 +2733,7 @@ void texture_blocks_16bpp(psx_gpu_struct *psx_gpu)
     block++;                                                                   \
   }                                                                            \
 
+#ifndef __aarch64__ // psx_gpu_simd_a64.h
 void shade_blocks_shaded_textured_modulated_dithered_direct(psx_gpu_struct
  *psx_gpu)
 {
@@ -2858,6 +2862,8 @@ void shade_blocks_textured_unmodulated_direct(psx_gpu_struct *psx_gpu)
 #endif
   shade_blocks_textured_unmodulated_do(direct)
 }
+
+#endif
 
 void shade_blocks_unshaded_untextured_indirect(psx_gpu_struct *psx_gpu)
 {
@@ -4010,5 +4016,9 @@ void scale2x_tiles8(void * __restrict__ dst_, const void * __restrict__ src_, in
     }
   }
 }
+
+#ifdef __aarch64__
+#include "psx_gpu_simd_a64.h"
+#endif
 
 // vim:ts=2:sw=2:expandtab
