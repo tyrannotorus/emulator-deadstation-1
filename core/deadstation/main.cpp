@@ -734,6 +734,7 @@ int main(int argc, char **argv)
 			else if (netplay::active())
 				netplay::setPaused(false);
 			showFps = settings::showFps();
+			controls::menuClosed();
 			// back in the game: settings that remake the screen, then the clock from now
 			if (settings::changed() & (settings::Resolution | settings::Smoothing))
 			{

@@ -48,6 +48,8 @@ bool pressed(int input);
 bool held(Function f);
 // RETRO_DEVICE_ID_JOYPAD_* bits for the PlayStation's buttons
 int16_t padBits();
+// the menu closed: its A or B still held is not the game's until let go
+void menuClosed();
 // the DualShock's sticks now, as the core reads them (RETRO_DEVICE_ANALOG: -0x7fff..0x7fff, right and down positive), from
 // SDL's axes 0 and 1 (the left) and 3 and 4 (the right) with a radial dead zone; all 0 without sticks
 struct Sticks

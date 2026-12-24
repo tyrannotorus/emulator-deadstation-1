@@ -67,6 +67,7 @@ int defaults(int f)
 }
 
 int bindings[Count];
+int menuHeld = None;		// the menu's A or B, still held from closing it
 SDL_Joystick *pad = nullptr;
 
 // the defaults
@@ -265,8 +266,15 @@ bool held(Function f)
 	return pressed(bindings[f]);
 }
 
+void menuClosed()
+{
+	menuHeld = pressed(PadB) ? PadB : pressed(PadA) ? PadA : None;
+}
+
 int16_t padBits()
 {
+	if (!pressed(menuHeld))
+		menuHeld = None;
 	static const unsigned Ids[] = {
 		RETRO_DEVICE_ID_JOYPAD_UP, RETRO_DEVICE_ID_JOYPAD_DOWN, RETRO_DEVICE_ID_JOYPAD_LEFT, RETRO_DEVICE_ID_JOYPAD_RIGHT,
 		RETRO_DEVICE_ID_JOYPAD_B, RETRO_DEVICE_ID_JOYPAD_A, RETRO_DEVICE_ID_JOYPAD_Y, RETRO_DEVICE_ID_JOYPAD_X,
@@ -275,7 +283,7 @@ int16_t padBits()
 	};
 	int16_t bits = 0;
 	for (int f = Up; f <= R3; f++)
-		if (held((Function)f))
+		if (held((Function)f) && bindings[f] != menuHeld)
 			bits |= (int16_t)(1 << Ids[f]);
 	return bits;
 }
