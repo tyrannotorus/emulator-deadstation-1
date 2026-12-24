@@ -534,8 +534,14 @@ void flush_render_block_buffer(psx_gpu_struct *psx_gpu)
     __asm__ __volatile__("":::"q4","q5","q6","q7");
 #endif
 
-    render_block_handler->texture_blocks(psx_gpu);
-    render_block_handler->shade_blocks(psx_gpu);
+#if defined(SIMD_BUILD) && defined(__aarch64__)
+    if(!texture_shade_blocks(psx_gpu, render_block_handler->texture_blocks,
+     render_block_handler->shade_blocks))
+#endif
+    {
+      render_block_handler->texture_blocks(psx_gpu);
+      render_block_handler->shade_blocks(psx_gpu);
+    }
     render_block_handler->blend_blocks(psx_gpu);
 
 #ifdef PROFILE

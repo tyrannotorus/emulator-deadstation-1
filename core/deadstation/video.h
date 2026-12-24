@@ -1,5 +1,7 @@
-// The core's frames to the screen through Vulkan: each frame is uploaded into a texture and drawn,
-// filtered, over a whole page of fb0 (panel.h), 4:3 as the PlayStation's picture is.
+// The core's frames to the screen through Vulkan: each frame is uploaded into a texture and drawn, filtered, into a page of
+// fb0 (panel.h), 4:3 as the PlayStation's picture is: the whole page where it is 4:3 (the Brick, the RG40XXH), else centred
+// with black either side (an RG SP's 720 x 480). The Vulkan driver: the Brick's through its system loader, an H700's
+// opened directly (device.h).
 #pragma once
 #include "panel.h"
 
@@ -56,10 +58,12 @@ public:
 	VideoLayer::Target layerTarget() const;
 	void setLayer(VideoLayer *l) { layer = l; }
 
-	// a frame from the core: width x height pixels, pitch bytes per row
-	void frame(const void *data, unsigned width, unsigned height, size_t pitch, Format format);
-	// the last frame again (text changed while the game repeats its frame)
+	// a frame from the core, kept as the last one: width x height pixels, pitch bytes per row
+	void keep(const void *data, unsigned width, unsigned height, size_t pitch, Format format);
+	// the last frame drawn: as it is given, or again (text changed while the game repeats its frame)
 	void again();
+	// a frame given now would not wait for the panel or the GPU (Fast Forward draws only those)
+	bool hasRoom();
 	// the device, for another user of the GPU: it submits its work to the same queue before
 	// each frameImage
 	struct Device
@@ -85,7 +89,7 @@ public:
 	uint32_t lastPage() const { return lastPageGiven; }
 	// the last frame as RGB24 (the menu's backdrop, a save state's picture)
 	bool lastFrame(std::vector<uint8_t>& rgb, int& width, int& height) const;
-	// seconds spent waiting in frame() for a page (the panel, the GPU) since the last call
+	// seconds spent waiting in again() for a page (the panel, the GPU) since the last call
 	double takeWaited() { const double w = waited; waited = 0; return w; }
 
 	// Submissions on a thread of their own (a recomp module's host; before init): the driver's work for a submission (its
@@ -165,12 +169,16 @@ private:
 	vk::UniqueSampler sampler;
 	vk::UniqueDescriptorPool descriptorPool;
 	vk::UniqueCommandPool commandPool;
-	Page pages[Panel::Pages];
+	Page pages[Panel::MaxPages];
 	uint32_t next = 0;
 	Format textureFormat = Format::RGB565;
 	bool texturesMade = false;
+	// an H700's malisx2 (VK_EXT_host_image_copy): each frame written into its page's texture by the CPU, not copied in by
+	// the GPU (a pass a texel there: about 5 ms of its time a 640 x 480 frame)
+	bool hostCopy = false;
 	bool isReady = false;
 	bool layered = false;
+	bool bars = false;		// the picture narrower than the page: black either side (init)
 	vk::Format depthFormat = vk::Format::eUndefined;
 	VideoLayer *layer = nullptr;
 

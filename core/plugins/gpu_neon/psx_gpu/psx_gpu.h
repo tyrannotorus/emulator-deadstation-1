@@ -15,9 +15,10 @@
 #ifndef PSX_GPU_H
 #define PSX_GPU_H
 
-#define MAX_SPANS             512
+#define MAX_SPANS             1024  // a 511 line triangle at 2x
 #define MAX_BLOCKS            64
 #define MAX_BLOCKS_PER_ROW    128
+#define MAX_BLOCKS_BUFFERED   264   // a row of a 512 wide 16bpp sprite at 2x
 
 #define SPAN_DATA_BLOCKS_SIZE 32
 
@@ -87,7 +88,7 @@ typedef struct
   u16 y;
 } edge_data_struct;
 
-// 64 (72) bytes total
+// 64 bytes total
 typedef struct
 {
   // 16 bytes
@@ -115,8 +116,13 @@ typedef struct
   u32 draw_mask_bits;
   u16 *fb_ptr;
 
+#if defined(SIMD_BUILD) && defined(__aarch64__)
+  // 8 bytes, not shifted yet: a block is a cache line
+  vec_8x8s dither_offsets;
+#else
   // 16 bytes
-  vec_8x16u dither_offsets;  
+  vec_8x16u dither_offsets;
+#endif
 } block_struct;
 
 typedef struct render_block_handler_struct render_block_handler_struct;
@@ -224,10 +230,8 @@ typedef struct
   u32 saved_tmp[48 / sizeof(u32)];
   u32 saved_q4_q7[64 / sizeof(u32)];
 
-  // 8KB
-  block_struct blocks[MAX_BLOCKS_PER_ROW];
+  block_struct blocks[MAX_BLOCKS_BUFFERED];
 
-  // 14336 bytes
   vec_4x32u span_uvrg_offset[MAX_SPANS];
   edge_data_struct span_edge_data[MAX_SPANS];
   u32 span_b_offset[MAX_SPANS];
@@ -279,6 +283,9 @@ u32 texture_region_mask(s32 x1, s32 y1, s32 x2, s32 y2);
 
 void update_texture_8bpp_cache(psx_gpu_struct *psx_gpu);
 void flush_render_block_buffer(psx_gpu_struct *psx_gpu);
+int texture_shade_blocks(psx_gpu_struct *psx_gpu,
+ void (*texture_blocks)(psx_gpu_struct *psx_gpu),
+ void (*shade_blocks)(psx_gpu_struct *psx_gpu));
 
 void setup_blocks_uv_adj_hack(psx_gpu_struct *psx_gpu, block_struct *block,
     edge_data_struct *span_edge_data, vec_4x32u *span_uvrg_offset);

@@ -32,6 +32,9 @@
 #ifdef __arm__
 #include "arm_features.h"
 #endif
+#ifdef __aarch64__
+#include <arm_neon.h>
+#endif
 #ifndef ARRAY_LEN
 #define ARRAY_LEN(x) (sizeof(x) / sizeof((x)[0]))
 #endif
@@ -190,12 +193,16 @@ INLINE int interp_cubic_get(const short * __restrict__ sb, int sbpos, int spos)
 INLINE int interp_gauss_get(const short * __restrict__ sb, int sbpos, int spos)
 {
  int vl = (spos >> 6) & ~3;
+#ifdef __aarch64__
+ return vaddvq_s32(vmull_s16(vld1_s16(&gauss[vl]), vld1_s16(&sb[sbpos-4]))) >> 15;
+#else
  int vr;
  vr  = gauss[vl+0] * sb[sbpos-4];
  vr += gauss[vl+1] * sb[sbpos-3];
  vr += gauss[vl+2] * sb[sbpos-2];
  vr += gauss[vl+3] * sb[sbpos-1];
  return vr >> 15;
+#endif
 }
 
 static void decode_block_data(short *dest, const unsigned char *src,
@@ -208,31 +215,39 @@ static void decode_block_data(short *dest, const unsigned char *src,
     {   98, -55 },
     {  122, -60 }
  };
- int nSample;
- int fa, s_1, s_2, d, s;
+ const int f0 = f[predict_nr][0], f1 = f[predict_nr][1];
+ int s_1 = dest[27], s_2 = dest[26];
+ int i, fa;
 
- s_1 = dest[27];
- s_2 = dest[26];
-
- for (nSample = 0; nSample < 28; src++)
+ // the 28 samples' 4 bits, each at the top of 16, down to their place with their sign
+#ifdef __aarch64__
+ // (the whole 16 byte block read, never past it, its first 2 moved out of the way)
+ const uint8x16_t block = vld1q_u8(src - 2), d = vextq_u8(block, block, 2);
+ const uint8x16_t lo = vshlq_n_u8(d, 4), hi = vandq_u8(d, vdupq_n_u8(0xf0));
+ const uint8x16_t s0 = vzip1q_u8(lo, hi), s1 = vzip2q_u8(lo, hi);
+ const int16x8_t shift = vdupq_n_s16(-shift_factor);
+ #define shifted(half) vshlq_s16(vreinterpretq_s16_u16(vshll_n_u8(half, 8)), shift)
+ vst1q_s16(dest,      shifted(vget_low_u8(s0)));
+ vst1q_s16(dest + 8,  shifted(vget_high_u8(s0)));
+ vst1q_s16(dest + 16, shifted(vget_low_u8(s1)));
+ vst1_s16(dest + 24, vget_low_s16(shifted(vget_high_u8(s1))));
+ #undef shifted
+#else
+ for (i = 0; i < 28; i += 2)
  {
-  d = (int)*src;
-  s = (int)(signed short)((d & 0x0f) << 12);
+  dest[i]     = (short)((src[i / 2] & 0x0f) << 12) >> shift_factor;
+  dest[i + 1] = (short)((src[i / 2] & 0xf0) << 8) >> shift_factor;
+ }
+#endif
+ if (!(f0 | f1))                           // no filter
+  return;
 
-  fa  = s >> shift_factor;
-  fa += ((s_1 * f[predict_nr][0])>>6) + ((s_2 * f[predict_nr][1])>>6);
+ for (i = 0; i < 28; i++)
+ {
+  fa = dest[i] + ((s_2 * f1) >> 6) + ((s_1 * f0) >> 6);
   ssat32_to_16(fa);
   s_2 = s_1; s_1 = fa;
-
-  dest[nSample++] = fa;
-
-  s = (int)(signed short)((d & 0xf0) << 8);
-  fa  = s >> shift_factor;
-  fa += ((s_1 * f[predict_nr][0])>>6) + ((s_2 * f[predict_nr][1])>>6);
-  ssat32_to_16(fa);
-  s_2 = s_1; s_1 = fa;
-
-  dest[nSample++] = fa;
+  dest[i] = fa;
  }
 }
 
@@ -401,8 +416,71 @@ make_do_samples(do_samples_nointerp, ,
   interp_none_start, interp_none_get, interp_none_update)
 make_do_samples(do_samples_simple, ,
   , interp_simple_get, )
+#ifdef __aarch64__
+// the same, 8 and 4 samples at a time up to the end of each block (8: a Cortex-A53 runs in order, and has the others to work on
+// while it waits for one's loads and sums)
+static noinline int do_samples_gauss(int * __restrict__ dst,
+ int (*decode_f)(void *ctx, int ch, sample_buf *), void *ctx,
+ int ch, int ns_to, sample_buf * __restrict__ sb,
+ int sinc_, int *spos_p, int *sbpos_p)
+{
+ const short (*rows)[4] = (const short (*)[4])gauss;
+ const short *buf = sb->buf;
+ // sbpos and spos in one, 16.16; the 4 samples around it start at buf[pos >> 16]
+ uint32_t pos = (*sbpos_p << 16) + (*spos_p & 0xffff);
+ const uint32_t sinc = sinc_, sinc2 = sinc * 2, sinc3 = sinc * 3, sinc4 = sinc * 4;
+ const uint32_t end = 28 << 16, end4 = end - sinc3, end8 = end - sinc * 7;
+ int ns = 0, ret = ns_to;
+
+ #define factors(p) vld1_s16(rows[(p) >> 8 & 0xff])
+ #define samples(p) vld1_s16(&buf[(p) >> 16])
+ #define products(p) vmull_s16(factors(p), samples(p))
+
+ while (ns < ns_to)
+ {
+  for (; pos < end8 && ns + 8 <= ns_to; ns += 8, pos += sinc * 8)
+  {
+   uint32_t p1 = pos + sinc, p2 = pos + sinc2, p3 = pos + sinc3;
+   uint32_t p4 = pos + sinc4, p5 = p1 + sinc4, p6 = p2 + sinc4, p7 = p3 + sinc4;
+   int16x4_t s0 = samples(pos), s1 = samples(p1), s2 = samples(p2), s3 = samples(p3);
+   int16x4_t s4 = samples(p4),  s5 = samples(p5), s6 = samples(p6), s7 = samples(p7);
+   int32x4_t m0 = vmull_s16(s0, factors(pos)), m1 = vmull_s16(s1, factors(p1));
+   int32x4_t m2 = vmull_s16(s2, factors(p2)),  m3 = vmull_s16(s3, factors(p3));
+   int32x4_t m4 = vmull_s16(s4, factors(p4)),  m5 = vmull_s16(s5, factors(p5));
+   int32x4_t m6 = vmull_s16(s6, factors(p6)),  m7 = vmull_s16(s7, factors(p7));
+   int32x4_t a0 = vpaddq_s32(m0, m1), a1 = vpaddq_s32(m2, m3);
+   int32x4_t a2 = vpaddq_s32(m4, m5), a3 = vpaddq_s32(m6, m7);
+   vst1q_s32(&dst[ns],     vshrq_n_s32(vpaddq_s32(a0, a1), 15));
+   vst1q_s32(&dst[ns + 4], vshrq_n_s32(vpaddq_s32(a2, a3), 15));
+  }
+  for (; pos < end4 && ns + 4 <= ns_to; ns += 4, pos += sinc4)
+  {
+   int32x4_t s01 = vpaddq_s32(products(pos), products(pos + sinc));
+   int32x4_t s23 = vpaddq_s32(products(pos + sinc2), products(pos + sinc3));
+   vst1q_s32(&dst[ns], vshrq_n_s32(vpaddq_s32(s01, s23), 15));
+  }
+  for (; pos < end && ns < ns_to; ns++, pos += sinc)
+   dst[ns] = vaddvq_s32(products(pos)) >> 15;
+
+  if (pos >= end)
+  {
+   pos -= end;
+   if (decode_f(ctx, ch, sb) && ns - 1 < ret)
+    ret = ns - 1;
+  }
+ }
+ #undef products
+ #undef samples
+ #undef factors
+
+ *spos_p = pos & 0xffff;
+ *sbpos_p = pos >> 16;
+ return ret;
+}
+#else
 make_do_samples(do_samples_gauss, ,
   , interp_gauss_get, )
+#endif
 make_do_samples(do_samples_cubic, ,
   , interp_cubic_get, )
 make_do_samples(do_samples_fmod,
@@ -529,6 +607,53 @@ static int do_samples_noise(int *dst, int ch, int ns_to)
 // asm code; lv and rv must be 0-3fff
 extern void mix_chan(int *SSumLR, int count, int lv, int rv);
 extern void mix_chan_rvb(int *SSumLR, int count, int lv, int rv, int *rvb);
+#elif defined(__aarch64__)
+INLINE forceinline void mix_chan_neon(int *SSumLR, int count, int lv, int rv, int *rvb)
+{
+ const int32x4_t vol = vzip1q_s32(vdupq_n_s32(lv), vdupq_n_s32(rv));
+ const int *src = ChanBuf;
+ int i;
+
+ if (!(lv | rv))
+  return;
+
+ for (; count >= 4; count -= 4)
+  {
+   int32x4_t s = vld1q_s32(src);
+   int32x4_t lr0 = vmulq_s32(vzip1q_s32(s, s), vol);
+   int32x4_t lr1 = vmulq_s32(vzip2q_s32(s, s), vol);
+
+   vst1q_s32(SSumLR,     vsraq_n_s32(vld1q_s32(SSumLR),     lr0, 14));
+   vst1q_s32(SSumLR + 4, vsraq_n_s32(vld1q_s32(SSumLR + 4), lr1, 14));
+   if (rvb) {
+    vst1q_s32(rvb,     vsraq_n_s32(vld1q_s32(rvb),     lr0, 14));
+    vst1q_s32(rvb + 4, vsraq_n_s32(vld1q_s32(rvb + 4), lr1, 14));
+    rvb += 8;
+   }
+   src += 4;
+   SSumLR += 8;
+  }
+ for (i = 0; i < count; i++)
+  {
+   int l = (src[i] * lv) >> 14, r = (src[i] * rv) >> 14;
+   SSumLR[i*2] += l;
+   SSumLR[i*2+1] += r;
+   if (rvb) {
+    rvb[i*2] += l;
+    rvb[i*2+1] += r;
+   }
+  }
+}
+
+static void mix_chan(int *SSumLR, int count, int lv, int rv)
+{
+ mix_chan_neon(SSumLR, count, lv, rv, NULL);
+}
+
+static void mix_chan_rvb(int *SSumLR, int count, int lv, int rv, int *rvb)
+{
+ mix_chan_neon(SSumLR, count, lv, rv, rvb);
+}
 #else
 static void mix_chan(int *SSumLR, int count, int lv, int rv)
 {

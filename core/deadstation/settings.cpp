@@ -27,9 +27,6 @@ bool coreUpdate = false;
 const std::map<std::string, std::vector<const char *>> CoreValues {
 	{ "pcsx_rearmed_region", { "auto", "NTSC", "PAL" } },
 	{ "pcsx_rearmed_cd_turbo", { "disabled", "enabled" } },
-	{ "pcsx_rearmed_dithering", { "disabled", "enabled" } },
-	{ "pcsx_rearmed_spu_reverb", { "disabled", "enabled" } },
-	{ "pcsx_rearmed_spu_interpolation", { "simple", "gaussian", "cubic", "off" } },
 };
 
 const options::Setting *findSetting(const char *section, const char *key)
@@ -66,6 +63,13 @@ std::string coreValue(const std::string& key)
 	// audio queue is). A two-player session forces it off, the same on both Bricks.
 	if (key == "pcsx_rearmed_frameskip_type")
 		return "auto";
+	// as on the PlayStation, where each game turns them on and off itself: no settings (a value in emu.cfg or a game's file is
+	// ignored)
+	if (key == "pcsx_rearmed_dithering" || key == "pcsx_rearmed_spu_reverb")
+		return "enabled";
+	// the sound chip's own smoothing between a sound's samples, its only one: no setting (the core's default is "simple", cheaper)
+	if (key == "pcsx_rearmed_spu_interpolation")
+		return "gaussian";
 	// the PlayStation's own startup screen (the BIOS's logo) always plays before the game, and its own BIOS
 	// whenever there is a file of it (the core's built-in one only without): no settings
 	if (key == "pcsx_rearmed_show_bios_bootlogo")

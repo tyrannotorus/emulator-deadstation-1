@@ -49,7 +49,8 @@ for(0) + for(256) + rev(256) + rev(0)
 
 
 // Mednafen's table (PSX) 99-100%
-static const signed short gauss[] =
+// (a row, one position's 4 factors, is read with one load: never across two cache lines)
+static const signed short gauss[] __attribute__((aligned(64))) =
 {
 	0x12c7, 0x59b3, 0x1307, 0xffff,
 	0x1288, 0x59b2, 0x1347, 0xffff,

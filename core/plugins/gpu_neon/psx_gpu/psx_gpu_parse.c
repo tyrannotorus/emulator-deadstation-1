@@ -1756,9 +1756,9 @@ u32 gpu_parse_enhanced(psx_gpu_struct *psx_gpu, u32 *list, u32 size, u32 *ex_reg
     }
   }
 
+breakloop:
   enhancement_disable();
 
-breakloop:
   *cpu_cycles_sum_out += cpu_cycles_sum;
   *cpu_cycles_last = cpu_cycles;
   *last_command = current_command;

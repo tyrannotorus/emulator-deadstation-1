@@ -39,8 +39,8 @@
 #define psx_gpu_hacks_active_offset                       0x114
 #define psx_gpu_saved_tmp_offset                          0x190
 #define psx_gpu_blocks_offset                             0x200
-#define psx_gpu_span_uvrg_offset_offset                   0x2200
-#define psx_gpu_span_edge_data_offset                     0x4200
-#define psx_gpu_span_b_offset_offset                      0x5200
+#define psx_gpu_span_uvrg_offset_offset                   0x4400
+#define psx_gpu_span_edge_data_offset                     0x8400
+#define psx_gpu_span_b_offset_offset                      0xa400
 
 #endif /* __P_PSX_GPU_OFFSETS_H__ */

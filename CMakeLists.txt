@@ -1,7 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
-# Deadstation 1: PCSX ReARMed (core/) for the TrimUI Brick (NextUI, tg5040). Brick only: build with
-# shell/brick/build.sh, which passes ui/toolchain/tg5040.cmake as the toolchain file.
-project(deadstation VERSION 1.0.2 LANGUAGES C CXX ASM)
+# Deadstation 1: PCSX ReARMed (core/) for NextUI's aarch64 handhelds: the TrimUI Brick (tg5040) and the Anbernic H700 ones
+# (h700), one binary for both (core/deadstation/device.h). Build with shell/brick/build.sh, which passes
+# ui/toolchain/tg5040.cmake as the toolchain file; the H700's Vulkan driver with shell/h700/build.sh.
+project(deadstation VERSION 1.1.0 LANGUAGES C CXX ASM)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
@@ -128,17 +129,23 @@ set_source_files_properties(${C}/frontend/main.c PROPERTIES COMPILE_DEFINITIONS 
 target_link_libraries(pcsx_core PUBLIC m dl pthread)
 
 # --- Deadstation: the menu and pages, the store, and hosting recomp modules (ui/), and what runs the core
-# FreeType for the text (the sysroot's; the device has the same libfreetype.so.6); the device's libcurl and zlib for the store
+# FreeType for the text (the sysroot's; the device has the same libfreetype.so.6); curl and zlib for the store
 find_library(DEADSTATION_FREETYPE NAMES libfreetype.so REQUIRED)
 add_library(freetype SHARED IMPORTED)
 set_target_properties(freetype PROPERTIES IMPORTED_LOCATION ${DEADSTATION_FREETYPE}
 		INTERFACE_INCLUDE_DIRECTORIES ${CMAKE_SYSROOT}/usr/include/freetype2)
-if(NOT DEADSTATION_CURL_INCLUDE OR NOT DEADSTATION_CURL_LIBRARY)
-	message(FATAL_ERROR "DEADSTATION_CURL_INCLUDE / DEADSTATION_CURL_LIBRARY: libcurl's headers and the device's libcurl.so.4")
+# curl over Mbed TLS, for downloads (the Recomp Store): static, built by shell/brick/build.sh from core/ext/curl and
+# core/ext/mbedtls into DEADSTATION_NET_PREFIX, the same on every device (the H700 handhelds have no libcurl).
+# CURL::libcurl stands for them in DeadUI's build too.
+if(NOT DEADSTATION_NET_PREFIX)
+	message(FATAL_ERROR "DEADSTATION_NET_PREFIX: where shell/brick/build.sh installed curl and Mbed TLS")
 endif()
-add_library(CURL::libcurl SHARED IMPORTED)
-set_target_properties(CURL::libcurl PROPERTIES IMPORTED_LOCATION ${DEADSTATION_CURL_LIBRARY}
-		INTERFACE_INCLUDE_DIRECTORIES ${DEADSTATION_CURL_INCLUDE})
+add_library(CURL::libcurl STATIC IMPORTED)
+set_target_properties(CURL::libcurl PROPERTIES
+	IMPORTED_LOCATION "${DEADSTATION_NET_PREFIX}/lib/libcurl.a"
+	INTERFACE_INCLUDE_DIRECTORIES "${DEADSTATION_NET_PREFIX}/include"
+	INTERFACE_COMPILE_DEFINITIONS CURL_STATICLIB
+	INTERFACE_LINK_LIBRARIES "${DEADSTATION_NET_PREFIX}/lib/libmbedtls.a;${DEADSTATION_NET_PREFIX}/lib/libmbedx509.a;${DEADSTATION_NET_PREFIX}/lib/libtfpsacrypto.a;pthread")
 find_package(ZLIB REQUIRED)
 set(DEADUI_APP_NAME Deadstation)
 set(DEADUI_HOME_ENV DEADSTATION_HOME)

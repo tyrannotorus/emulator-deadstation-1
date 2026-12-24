@@ -1,6 +1,8 @@
 #include "menu.h"
 #include "controls.h"
+#include "device.h"
 #include "dead_ui.h"
+#include "disc.h"
 #include "link.h"
 #include "netplay.h"
 #include "log.h"
@@ -34,7 +36,12 @@ public:
 	Video *video = nullptr;
 	bool begin(int& width, int& height) override
 	{
-		return video != nullptr && video->ready() && video->panel().beginPictures(width, height);
+		if (video == nullptr || !video->ready())
+		{
+			DS_LOG("menu: no screen for its pictures yet");
+			return false;
+		}
+		return video->panel().beginPictures(width, height);
 	}
 	void show(const u32 *pixels) override
 	{
@@ -118,7 +125,10 @@ Screen bindingsScreen()
 		screen.items.push_back(std::move(item));
 	}
 	if (options::hasGame())
-		screen.items.push_back(ui::saveAsDefaultEntry("Use these controls for all games.", controls::saveAsDefault));
+		screen.items.push_back(ui::saveAsDefaultEntry("Use these controls for every game.", [] {
+			if (!controls::saveAsDefault())
+				ui::message("Not saved for every game.");
+		}));
 	refreshBindings(screen);
 	return screen;
 }
@@ -417,6 +427,16 @@ bool loadState()
 	return true;
 }
 
+// Options' own rows, under the settings pages (ui::Host::pages): Controls, and Local Multiplayer (the link between two Bricks:
+// greyed on an H700 handheld, which has no link yet)
+std::vector<Item> ownPages(std::function<void()> controls, std::function<void()> multiplayer)
+{
+	Item localMultiplayer = entry("Local Multiplayer", device::h700() ? "Not available on this handheld yet." : "Two players on two Bricks.",
+			std::move(multiplayer));
+	localMultiplayer.available = [] { return !device::h700(); };
+	return { entry("Controls", "", std::move(controls)), std::move(localMultiplayer) };
+}
+
 // the main page's Save and Load, on the slot picked with Left/Right, its saved state beside them
 ui::Host host()
 {
@@ -445,8 +465,7 @@ ui::Host host()
 	host.emulatorSettings = settings::store();
 	if (options::hasGame())
 		host.saveAsDefault = options::saveAsDefault;
-	host.controls = [] { ui::push(bindingsScreen()); };
-	host.localMultiplayer = [] { ui::push(localMultiplayerScreen()); };
+	host.pages = ownPages([] { ui::push(bindingsScreen()); }, [] { ui::push(localMultiplayerScreen()); });
 	return host;
 }
 
@@ -488,6 +507,7 @@ bool open()
 	st.awaiting = -1;
 	if (!ui::open(st.frame, st.frameWidth, st.frameHeight, ui::mainScreen(displayName(), host())))
 	{
+		DS_LOG("menu: not opened (no room for its pictures)");
 		st.frame.clear();
 		return false;
 	}
@@ -548,6 +568,7 @@ Result frame()
 	st.link = false;
 	st.frame.clear();
 	st.preview.clear();
+	disc::menuClosed(result == ui::Result::Resume);
 	switch (result)
 	{
 	case ui::Result::Quit:
@@ -603,6 +624,12 @@ bool saveSlot()
 bool slotExists()
 {
 	return states::exists(st.slot);
+}
+
+std::vector<ui::Item> hostedPages(std::function<void()> controls)
+{
+	// Local Multiplayer plays in the emulator: from a module's host, the game starts again in it first
+	return ownPages(std::move(controls), ui::askCoreRestart);
 }
 
 void openHostedControls(std::function<bool()> openPad, std::function<void()> closePad,
