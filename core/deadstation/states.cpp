@@ -1,4 +1,5 @@
 #include "states.h"
+#include "disc.h"
 #include "log.h"
 #include "dead_ui.h"
 
@@ -100,11 +101,13 @@ bool load(const std::string& path)
 	std::vector<uint8_t> data(bytes);
 	if (!in.read((char *)data.data(), (std::streamsize)bytes))
 		return false;
+	disc::beforeLoad();
 	if (!retro_unserialize(data.data(), data.size()))
 	{
 		DS_LOG("state: the core did not take %s", path.c_str());
 		return false;
 	}
+	disc::afterLoad();
 	return true;
 }
 

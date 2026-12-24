@@ -290,6 +290,26 @@ std::string memcardPath(const std::string& rom)
 	return homeDir + "/" + name + ".srm";
 }
 
+// a card file with a save on it: a directory frame (the first block's 1 to 15) that starts a save
+bool cardHasSaves(const std::string& path)
+{
+	std::ifstream in(path, std::ios::binary);
+	char block[8192];
+	if (!in.read(block, sizeof(block)))
+		return false;
+	for (int frame = 1; frame < 16; frame++)
+		if (block[frame * 128] == 0x51)
+			return true;
+	return false;
+}
+
+// a game's card: disc 1's for all its discs, but a disc's own where it has saves from before Deadstation found the others
+std::string gameCard(const std::string& rom)
+{
+	const std::string own = memcardPath(rom), first = disc::first();
+	return first.empty() || cardHasSaves(own) ? own : memcardPath(first);
+}
+
 void loadMemcard(const std::string& path)
 {
 	auto *data = (char *)retro_get_memory_data(RETRO_MEMORY_SAVE_RAM);
@@ -577,6 +597,9 @@ int main(int argc, char **argv)
 	const std::string discId = disc::id(disc);
 	DS_LOG("disc %s", discId.empty() ? "(no id)" : discId.c_str());
 	options::setGame(discId);
+	// (an .m3u names its discs itself)
+	if (disc == game)
+		disc::find(disc, discId);
 
 	signal(SIGTERM, [](int) { quit = true; });
 	signal(SIGUSR1, [](int) { shotWanted = true; });
@@ -605,7 +628,8 @@ int main(int argc, char **argv)
 	controls::open(joystick);
 	controls::load();
 	states::setGame(rom);
-	const std::string memcard = memcardPath(rom);
+	const std::string memcard = gameCard(rom);
+	DS_LOG("memory card %s", memcard.c_str());
 	gamePath = game;
 	memcardFile = memcard;
 

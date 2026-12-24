@@ -43,6 +43,8 @@ From the sibling projects, whose READMEs ask for these lines where their code is
 - [Deadstation Portable](https://github.com/tyrannotorus/emulator-deadstation-portable) by tyrannotorus: saving the controls as every game's default
 - [PPSSPP](https://github.com/hrydgard/ppsspp) by hrydgard: the basis for Deadstation Portable
 
+The ids of the games on several discs (`core/deadstation/disc.cpp`) are from [Redump](http://redump.org)'s list in [libretro-database](https://github.com/libretro/libretro-database) (CC BY-SA 4.0), reduced and in places corrected.
+
 ### Layout
 
 - `core/`: PCSX ReARMed (libretro/pcsx_rearmed; pruned to what the Brick builds). Its libretro interface is linked in, not loaded. Deadstation's own code is in `core/deadstation/`: the frame loop
@@ -110,8 +112,12 @@ it. An H700's pad comes numbered as the Brick's through NextUI's SDL.
 
 ### Games on several discs
 
-An `.m3u` naming the discs, one a line, or a `.pbp` holding them: Options > Console > Change Disc picks one, put in as the menu closes (`core/deadstation/disc.*`, through the core's disc control interface). A save state
-records the disc in the drive and puts it back as it loads. The memory card goes by the `.m3u`'s name and the game's own settings by its first disc's id, so all its discs share them.
+Keep a game's discs in one folder, under any names, and start any of them: Options > Console > Change Disc picks the disc to put in as the menu closes, when the game asks for it (`core/deadstation/disc.*`, through the core's
+disc control interface). The others are found by the ids on the discs, not by file names. A PlayStation disc does not say it is one of several, so the ids are listed in `disc.cpp`; Europe's need no list, their fifth character
+being the disc. A game that is not listed takes an `.m3u` naming its discs, one a line, or a `.pbp` holding them.
+
+A save state records the disc in the drive and puts it back as it loads. All the discs use disc 1's memory card, but a disc started keeps its own if it has saves on it from before. An `.m3u` has a card of its own name. Save states
+go by the name of the file started, the game's own settings by the id of its disc (an `.m3u`'s first).
 
 ### Two players
 

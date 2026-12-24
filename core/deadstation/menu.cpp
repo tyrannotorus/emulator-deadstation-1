@@ -424,8 +424,6 @@ bool loadState()
 		ui::message("The game could not be loaded.");
 		return false;
 	}
-	// (the state's disc, not one picked before the load)
-	disc::unpick();
 	return true;
 }
 
