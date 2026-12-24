@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright 2026 tyrannotorus, from Deadstation 1 (built on PCSX ReARMed): https://github.com/tyrannotorus/emulator-deadstation-1
+//
 // Deadstation: PCSX ReARMed's core (its libretro interface, linked in) run on the Brick and the Anbernic H700 handhelds
 // (device.h), with the shared menu (ui/). Pictures go through Vulkan to fb0 (video.h); SDL2 reads the pad and plays the
 // sound; nothing else of SDL runs (its video would take fb0). A handheld with sticks plays a DualShock (controls.h).

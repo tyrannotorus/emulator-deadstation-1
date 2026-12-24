@@ -1,3 +1,5 @@
+// From PCSX ReARMed, changed for Deadstation 1 by tyrannotorus since 2026-11-04: https://github.com/tyrannotorus/emulator-deadstation-1
+//
 /*
  * (C) notaz, 2012,2014,2015
  *

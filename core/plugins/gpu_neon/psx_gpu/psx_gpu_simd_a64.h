@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright 2026 tyrannotorus, from Deadstation 1 (built on PCSX ReARMed): https://github.com/tyrannotorus/emulator-deadstation-1
+// From the loops of psx_gpu_simd.c: Copyright (C) 2011 Gilead Kutnick "Exophase", 2022 Gražvydas Ignotas "notaz"
+//
 /*
  * The loops of psx_gpu_simd.c that take the time, for 64-bit ARM.
  *

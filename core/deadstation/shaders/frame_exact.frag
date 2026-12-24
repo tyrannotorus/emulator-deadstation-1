@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright 2026 tyrannotorus, from Deadstation 1 (built on PCSX ReARMed): https://github.com/tyrannotorus/emulator-deadstation-1
 #version 450
 // A frame the size of the page, pixel for pixel: no filter's worth of arithmetic and no clamp, on every pixel of every frame.
 precision mediump float;

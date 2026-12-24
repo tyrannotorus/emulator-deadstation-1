@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright 2026 tyrannotorus, from Deadstation 1 (built on PCSX ReARMed): https://github.com/tyrannotorus/emulator-deadstation-1
+//
 // A PlayStation disc's id, as its SYSTEM.CNF names its program (BOOT = cdrom:\SLUS_005.94;1: SLUS00594, as the core's
 // CdromId), read from the image before the core starts: its settings are the game's own by it (options.h, game()).
 //

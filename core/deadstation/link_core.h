@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright 2026 tyrannotorus, from Deadstation 1 (built on PCSX ReARMed): https://github.com/tyrannotorus/emulator-deadstation-1
+//
 // The link's core, shared by its transports (deadstation/link*.cpp only). A transport finds the other Brick
 // (USB: link_usb.cpp; Bluetooth: link_bluetooth.cpp) and hands the core a Pipe to it; everything over
 // the pipe is the core's, the same on every transport: hello, the VMUs, pings, the test, IP (dslink0).

@@ -1,3 +1,6 @@
+// From PCSX ReARMed, changed for Deadstation 1 by tyrannotorus since 2026-12-23: https://github.com/tyrannotorus/emulator-deadstation-1
+// Changes: Copyright 2026 tyrannotorus
+//
 /***************************************************************************
  *                                                                         *
  *   This program is free software; you can redistribute it and/or modify  *

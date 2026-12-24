@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright 2026 tyrannotorus, from Deadstation 1 (built on PCSX ReARMed): https://github.com/tyrannotorus/emulator-deadstation-1
+//
 // Deadstation's settings, as Options shows them (ui/src/options.h).
 // No BIOS row: the PlayStation's own BIOS always plays (its startup screen too), the core's built-in one only when there
 // is no BIOS file.

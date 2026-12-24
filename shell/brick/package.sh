@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 tyrannotorus, from Deadstation 1 (built on PCSX ReARMed): https://github.com/tyrannotorus/emulator-deadstation-1
+#
 # Assemble build-brick/PS-DEADSTATION-1.pak from the build (shell/brick/build.sh), the H700's Vulkan driver
 # (shell/h700/build.sh), shell/brick/pak and pak.json (at the repository's root, where the Pak Store reads it):
 # the folder NextUI runs for games in Roms/<name> (PS-DEADSTATION-1), the same on the Brick and the H700.

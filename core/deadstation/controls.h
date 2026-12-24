@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright 2026 tyrannotorus, from Deadstation 1 (built on PCSX ReARMed): https://github.com/tyrannotorus/emulator-deadstation-1
+//
 // The handheld's controls (the Brick's trimui_inputd Xbox 360 pad, an H700's gpio pad, both through SDL's joystick API with
 // the same numbers) and what each does: the PlayStation's buttons and Deadstation's own functions, remapped in Options >
 // Controls and kept for each game (games/<disc id>.controls.cfg), else in <home>/controls.cfg. MENU is always the menu.
