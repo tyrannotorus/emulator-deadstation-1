@@ -15,9 +15,10 @@
 #ifndef PSX_GPU_H
 #define PSX_GPU_H
 
-#define MAX_SPANS             512
+#define MAX_SPANS             1024  // a 511 line triangle at 2x
 #define MAX_BLOCKS            64
 #define MAX_BLOCKS_PER_ROW    128
+#define MAX_BLOCKS_BUFFERED   264   // a row of a 512 wide 16bpp sprite at 2x
 
 #define SPAN_DATA_BLOCKS_SIZE 32
 
@@ -224,10 +225,8 @@ typedef struct
   u32 saved_tmp[48 / sizeof(u32)];
   u32 saved_q4_q7[64 / sizeof(u32)];
 
-  // 8KB
-  block_struct blocks[MAX_BLOCKS_PER_ROW];
+  block_struct blocks[MAX_BLOCKS_BUFFERED];
 
-  // 14336 bytes
   vec_4x32u span_uvrg_offset[MAX_SPANS];
   edge_data_struct span_edge_data[MAX_SPANS];
   u32 span_b_offset[MAX_SPANS];
