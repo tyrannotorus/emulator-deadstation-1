@@ -1,8 +1,10 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 tyrannotorus, from Deadstation 1 (built on PCSX ReARMed): https://github.com/tyrannotorus/emulator-deadstation-1
 cmake_minimum_required(VERSION 3.20)
 # Deadstation 1: PCSX ReARMed (core/) for NextUI's aarch64 handhelds: the TrimUI Brick (tg5040) and the Anbernic H700 ones
 # (h700), one binary for both (core/deadstation/device.h). Build with shell/brick/build.sh, which passes
 # ui/toolchain/tg5040.cmake as the toolchain file; the H700's Vulkan driver with shell/h700/build.sh.
-project(deadstation VERSION 1.1.0 LANGUAGES C CXX ASM)
+project(deadstation VERSION 1.1.1 LANGUAGES C CXX ASM)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)

@@ -1,3 +1,5 @@
+// From PCSX ReARMed, changed for Deadstation 1 by tyrannotorus since 2026-12-23: https://github.com/tyrannotorus/emulator-deadstation-1
+//
 /***************************************************************************
                           gauss_i.h  -  description
                            -----------------------

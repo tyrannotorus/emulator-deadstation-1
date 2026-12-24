@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 tyrannotorus, from Deadstation 1 (built on PCSX ReARMed): https://github.com/tyrannotorus/emulator-deadstation-1
+#
 # Cross-build Deadstation for NextUI's aarch64 handhelds (tg5040: the TrimUI Brick; h700: the Anbernic H700 ones; one binary
 # for both) into build-brick/deadstation. Needs:
 #  - the toolchain (ui/toolchain/toolchain.sh), in TG5040_ROOT or build-brick/toolchain: its glibc 2.28 runs on both (the

@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 tyrannotorus, from Deadstation 1 (built on PCSX ReARMed): https://github.com/tyrannotorus/emulator-deadstation-1
+#
 # Deadstation 1 for NextUI on the TrimUI Brick (tg5040) and the Anbernic H700 handhelds (h700). NextUI passes the game picked
 # in Roms: a disc (.chd, .cue, .pbp) or an .m3u naming its discs.
 PAK_DIR="$(cd "$(dirname "$0")" && pwd)"

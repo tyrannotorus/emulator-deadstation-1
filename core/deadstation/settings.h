@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright 2026 tyrannotorus, from Deadstation 1 (built on PCSX ReARMed): https://github.com/tyrannotorus/emulator-deadstation-1
+//
 // Deadstation's settings: the core's options (as it declares them, with their defaults) and Deadstation's
 // own, as Options shows them (ui/src/options.h) and the files keep them: the game's own values (games/<disc id>.cfg),
 // else emu.cfg's, the defaults. The core reads its

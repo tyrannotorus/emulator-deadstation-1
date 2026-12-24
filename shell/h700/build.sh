@@ -1,4 +1,7 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 tyrannotorus, from Deadstation 1 (built on PCSX ReARMed): https://github.com/tyrannotorus/emulator-deadstation-1
+#
 # Cross-build malisx2 (the malisx2 submodule, with Mesa's sources in the mesa submodule), the Vulkan driver Deadstation
 # opens on NextUI's H700 handhelds (Mali-G31 on Arm's kbase kernel driver; the system's own driver is OpenGL ES
 # only), into build-h700/libvulkan_malisx2.so. shell/brick/package.sh puts it in the pak. The same driver, patches and

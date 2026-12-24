@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 tyrannotorus, from Deadstation 1 (built on PCSX ReARMed): https://github.com/tyrannotorus/emulator-deadstation-1
+#
 # SDL2 from the tg5040 sysroot, which ships only sdl2.pc and no CMake package. Linked by soname, so
 # on the device NextUI's own SDL2 (/usr/trimui/lib) is the one loaded.
 if(NOT TARGET SDL2::SDL2)

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright 2026 tyrannotorus, from Deadstation 1 (built on PCSX ReARMed): https://github.com/tyrannotorus/emulator-deadstation-1
 #version 450
 // One triangle over the whole page; its uv covers the frame's part of the texture.
 layout(push_constant) uniform Frame { vec2 uvOffset; vec2 uvScale; vec2 uvMin; vec2 uvMax; } frame;

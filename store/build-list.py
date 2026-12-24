@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright 2026 tyrannotorus, from Deadstation 1 (built on PCSX ReARMed): https://github.com/tyrannotorus/emulator-deadstation-1
+#
 # Build the store's list from the latest release of each repository in the registry. A release's module is its
 # recomp-*.tar.gz, with module.cfg and store.json at the archive's root. A module whose release cannot be read
 # keeps its last entry while that entry's file is still there, and fails the run once the list is written, so

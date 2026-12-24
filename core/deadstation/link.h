@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright 2026 tyrannotorus, from Deadstation 1 (built on PCSX ReARMed): https://github.com/tyrannotorus/emulator-deadstation-1
+//
 // The link between two Bricks for two-player games (Options, Local
 // Multiplayer): the other Brick found, the players' VMUs swapped, the link tested, and IP over the link
 // (dslink0) for the session (deadstation/netplay.h), which both Bricks start by themselves once linked when

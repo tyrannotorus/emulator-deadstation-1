@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright 2026 tyrannotorus, from Deadstation 1 (built on PCSX ReARMed): https://github.com/tyrannotorus/emulator-deadstation-1
+//
 // The core's frames to the screen through Vulkan: each frame is uploaded into a texture and drawn, filtered, into a page of
 // fb0 (panel.h), 4:3 as the PlayStation's picture is: the whole page where it is 4:3 (the Brick, the RG40XXH), else centred
 // with black either side (an RG SP's 720 x 480). The Vulkan driver: the Brick's through its system loader, an H700's

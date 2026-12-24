@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright 2026 tyrannotorus, from Deadstation 1 (built on PCSX ReARMed): https://github.com/tyrannotorus/emulator-deadstation-1
+//
 // Two players on two linked Bricks (link.h): both run the same game from its start, frame by frame in
 // lockstep. Each frame's pads are exchanged over IP on the link (UDP), a few frames ahead (the input delay),
 // so that both Bricks run every frame with the same two pads: the host's player 1, the other's player 2.
