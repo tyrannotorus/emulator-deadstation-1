@@ -107,33 +107,6 @@ a64_inline u32 a64_add_blocks(psx_gpu_struct *psx_gpu, u32 num_blocks,
   return num_blocks;
 }
 
-// setup_blocks_uv_adj_hack() with what the span's loop has at hand: a call would
-// lose all the vector registers. 'edge' is whether it's the first or last span.
-a64_inline void a64_uv_adj_hack(const psx_gpu_struct *psx_gpu, u32 hacks,
- block_struct *block, int edge, u32 left_x, u32 span_num_blocks, u32 right_mask,
- const vec_4x32u *span_uvrg_offset, int swizzled)
-{
-  s32 offset = __builtin_ctz(right_mask | 0x100) - 1;
-  s32 toffset = 8 * (span_num_blocks - 1) + offset - 1;
-  u32 u, v;
-
-  if (!(hacks & AHACK_TEXTURE_ADJ_U) && (!edge || toffset < 0))
-    return;
-
-  toffset += left_x;
-  u = span_uvrg_offset->e[0] + psx_gpu->uvrg_dx.e[0] * toffset;
-  v = span_uvrg_offset->e[1] + psx_gpu->uvrg_dx.e[1] * toffset;
-  u = (u >> 16) & psx_gpu->texture_mask_width;
-  v = (v >> 16) & psx_gpu->texture_mask_height;
-  if (swizzled)
-  {
-    u32 u_saved = u;
-    u = (u & 0x0f) | ((v & 0x0f) << 4);
-    v = (v & 0xf0) | (u_saved >> 4);
-  }
-  block->uv.e[offset] = (v << 8) | u;
-}
-
 a64_inline void a64_setup_blocks_unshaded_textured(psx_gpu_struct *psx_gpu,
  int swizzled)
 {
@@ -152,8 +125,6 @@ a64_inline void a64_setup_blocks_unshaded_textured(psx_gpu_struct *psx_gpu,
   const uint32x4_t v_dx16 = vaddq_u32(v_dx8, v_dx8);
   const uint8x16_t u_mask = vdupq_n_u8(psx_gpu->texture_mask_width);
   const uint8x16_t v_mask = vdupq_n_u8(psx_gpu->texture_mask_height);
-  const u32 hacks = psx_gpu->hacks_active &
-   (AHACK_TEXTURE_ADJ_U | AHACK_TEXTURE_ADJ_V);
   u16 *const vram_out_ptr = psx_gpu->vram_out_ptr;
   const u32 num_spans = psx_gpu->num_spans;
   u32 num_blocks = psx_gpu->num_blocks;
@@ -215,10 +186,6 @@ a64_inline void a64_setup_blocks_unshaded_textured(psx_gpu_struct *psx_gpu,
     }
 
     block_last->draw_mask_bits = span_edge_data->right_mask;
-    if (unlikely(hacks))
-      a64_uv_adj_hack(psx_gpu, hacks, block_last,
-       span == 0 || span == num_spans - 1, left_x, span_edge_data->num_blocks,
-       span_edge_data->right_mask, span_uvrg_offset, swizzled);
   }
 
   psx_gpu->num_blocks = num_blocks;
@@ -251,8 +218,6 @@ a64_inline void a64_setup_blocks_shaded_textured(psx_gpu_struct *psx_gpu,
   const uint8x16_t uv_mask = vcombine_u8(
    vdup_n_u8(psx_gpu->texture_mask_width),
    vdup_n_u8(psx_gpu->texture_mask_height));
-  const u32 hacks = psx_gpu->hacks_active &
-   (AHACK_TEXTURE_ADJ_U | AHACK_TEXTURE_ADJ_V);
   u16 *const vram_out_ptr = psx_gpu->vram_out_ptr;
   const u32 num_spans = psx_gpu->num_spans;
   u32 num_blocks = psx_gpu->num_blocks;
@@ -323,10 +288,6 @@ a64_inline void a64_setup_blocks_shaded_textured(psx_gpu_struct *psx_gpu,
     }
 
     block[-1].draw_mask_bits = span_edge_data->right_mask;
-    if (unlikely(hacks))
-      a64_uv_adj_hack(psx_gpu, hacks, &block[-1],
-       span == 0 || span == num_spans - 1, left_x, span_edge_data->num_blocks,
-       span_edge_data->right_mask, span_uvrg_offset, swizzled);
   }
 
   psx_gpu->num_blocks = num_blocks;

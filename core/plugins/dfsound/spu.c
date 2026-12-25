@@ -131,6 +131,11 @@ static void StartSoundSB(sample_buf *sb)
  memset(sb->decode + 28 - 5, 0, sizeof(sb->decode[0]) * 5);
 }
 
+static unsigned char *new_chan_start_addr(int ch)
+{
+ return spu.spuMemC + ((regAreaGetCh(ch, 6) & ~1) << 3);
+}
+
 static void StartSoundMain(int ch)
 {
  SPUCHAN *s_chan = &spu.s_chan[ch];
@@ -143,7 +148,7 @@ static void StartSoundMain(int ch)
  s_chan->spos = 0;
  s_chan->bStarting = 1;
 
- s_chan->pCurr = spu.spuMemC + ((regAreaGetCh(ch, 6) & ~1) << 3);
+ s_chan->pCurr = new_chan_start_addr(ch);
 
  spu.dwNewChannel&=~(1<<ch);                           // clear new channel bit
  spu.dwChannelDead&=~(1<<ch);
@@ -179,15 +184,18 @@ INLINE int interp_cubic_get(const short * __restrict__ sb, int sbpos, int spos)
  int xd = (spos >> 1) + 1;
  int fa;
 
+ // the products can overflow on extreme input, wrap them without UB
+ #define wmul(a, b) (int)((unsigned int)(a) * (unsigned int)(b))
  fa  = gval(3) - 3*gval(2) + 3*gval(1) - gval(0);
- fa *= (xd - (2<<15)) / 6;
+ fa = wmul(fa, (xd - (2<<15)) / 6);
  fa >>= 15;
  fa += gval(2) - gval(1) - gval(1) + gval(0);
- fa *= (xd - (1<<15)) >> 1;
+ fa = wmul(fa, (xd - (1<<15)) >> 1);
  fa >>= 15;
  fa += gval(1) - gval(0);
- fa *= xd;
+ fa = wmul(fa, xd);
  fa >>= 15;
+ #undef wmul
  fa = fa + gval(0);
  return fa;
 #undef gval
@@ -208,9 +216,18 @@ INLINE int interp_gauss_get(const short * __restrict__ sb, int sbpos, int spos)
 #endif
 }
 
-static void decode_block_data(short *dest, const unsigned char *src,
+#ifdef HAVE_ARMV5
+// arm_utils.S
+void decode_block_data_arm(short *buf, const unsigned char *src,
+  int predict_nr, int shift_factor);
+#define decode_block_data decode_block_data_arm
+#else
+// buf[0], buf[1]: the previous block's last 2 samples (history),
+// the 28 decoded samples are written to buf[2..29]
+static void decode_block_data(short *buf, const unsigned char *src,
   int predict_nr, int shift_factor)
 {
+ short *dest = buf + 2;
  static const int f[16][2] = {
     {    0,  0  },
     {   60,  0  },
@@ -219,7 +236,7 @@ static void decode_block_data(short *dest, const unsigned char *src,
     {  122, -60 }
  };
  const int f0 = f[predict_nr][0], f1 = f[predict_nr][1];
- int s_1 = dest[27], s_2 = dest[26];
+ int s_1 = buf[1], s_2 = buf[0];
  int i, fa;
 
  // the 28 samples' 4 bits, each at the top of 16, down to their place with their sign
@@ -253,46 +270,58 @@ static void decode_block_data(short *dest, const unsigned char *src,
   dest[i] = fa;
  }
 }
+#endif // !HAVE_ARMV5
 
-static int decode_block(void *unused, int ch, sample_buf *sb)
+// see decode_f below
+static int decode_blocks(void *unused, int ch, short *buf, int n)
 {
  SPUCHAN *s_chan = &spu.s_chan[ch];
- unsigned char *start;
+ unsigned char *start = s_chan->pCurr;
+ unsigned char *loop = s_chan->pLoop;
+ int prevflags = s_chan->prevflags;
+ int ignore_loop = s_chan->bIgnoreLoop;
  int predict_nr, shift_factor, flags;
- int ret = 0;
+ int j, ret = 0;
 
- start = s_chan->pCurr;                    // set up the current pos
- if (start - spu.spuMemC < 0x1000) {       // ?
-  //log_unhandled("ch%02d plays decode bufs @%05lx\n",
-  //  ch, (long)(start - spu.spuMemC));
-  ret = 1;
- }
-
- if (s_chan->prevflags & 1)                // 1: stop/loop
+ for (j = 0; j < n; j++)
  {
-  if (!(s_chan->prevflags & 2))
-   ret = 1;
+  int end = 0;
+  if (start - spu.spuMemC < 0x1000) {      // ?
+   //log_unhandled("ch%02d plays decode bufs @%05lx\n",
+   //  ch, (long)(start - spu.spuMemC));
+   end = 1;
+  }
 
-  start = s_chan->pLoop;
+  if (prevflags & 1)                       // 1: stop/loop
+  {
+   if (!(prevflags & 2))
+    end = 1;
+
+   start = loop;
+  }
+  if (end && !ret)
+   ret = j + 1;
+
+  check_irq(ch, start);
+
+  predict_nr = start[0];
+  shift_factor = predict_nr & 0xf;
+  predict_nr >>= 4;
+
+  decode_block_data(buf + 28 * j, start + 2,
+   predict_nr, shift_factor);
+
+  flags = start[1];
+  if (flags & 4 && !ignore_loop)
+   loop = start;                           // loop adress
+
+  start += 16;
+  prevflags = flags;
  }
-
- check_irq(ch, start);
-
- predict_nr = start[0];
- shift_factor = predict_nr & 0xf;
- predict_nr >>= 4;
-
- memcpy(sb->old, sb->decode + (28-4), sizeof(sb->old));
- decode_block_data(sb->decode, start + 2, predict_nr, shift_factor);
-
- flags = start[1];
- if (flags & 4 && !s_chan->bIgnoreLoop)
-  s_chan->pLoop = start;                   // loop adress
-
- start += 16;
 
  s_chan->pCurr = start;                    // store values for next cycle
- s_chan->prevflags = flags;
+ s_chan->pLoop = loop;
+ s_chan->prevflags = prevflags;
  s_chan->bStarting = 0;
 
  return ret;
@@ -332,18 +361,28 @@ static int skip_block(int ch)
 static void scan_for_irq(int ch, unsigned int *upd_samples)
 {
  SPUCHAN *s_chan = &spu.s_chan[ch];
- int pos, sinc, sinc_inv, end;
+ int pos, spos, sbpos, sinc, sinc_inv, end;
  unsigned char *block;
  int flags;
 
- block = s_chan->pCurr;
- pos = s_chan->spos;
+ if (spu.dwNewChannel & (1 << ch)) {
+  // keyed on, will start like in StartSoundMain()
+  block = new_chan_start_addr(ch);
+  spos = 0;
+  sbpos = 27;
+ }
+ else {
+  block = s_chan->pCurr;
+  spos = s_chan->spos;
+  sbpos = s_chan->iSBPos;
+  if (s_chan->prevflags & 1)                // 1: stop/loop
+   block = s_chan->pLoop;
+ }
+ pos = spos;
  sinc = s_chan->sinc;
  end = pos + *upd_samples * sinc;
- if (s_chan->prevflags & 1)                 // 1: stop/loop
-  block = s_chan->pLoop;
 
- pos += (28 - s_chan->iSBPos) << 16;
+ pos += (28 - sbpos) << 16;
  while (pos < end)
  {
   if (block == spu.pSpuIrq)
@@ -362,136 +401,188 @@ static void scan_for_irq(int ch, unsigned int *upd_samples)
   if (sinc_inv == 0)
    sinc_inv = s_chan->sinc_inv = (0x80000000u / (uint32_t)sinc) << 1;
 
-  pos -= s_chan->spos;
+  pos -= spos;
   *upd_samples = (((uint64_t)pos * sinc_inv) >> 32) + 1;
   //xprintf("ch%02d: irq sched: %3d %03d\n",
   // ch, *upd_samples, *upd_samples * 60 * 263 / 44100);
  }
 }
 
-#define make_do_samples(name, fmod_code, interp_start, interp_get, interp_update) \
-static noinline int name(int * __restrict__ dst,              \
- int (*decode_f)(void *ctx, int ch, sample_buf *), void *ctx, \
- int ch, int ns_to, sample_buf * __restrict__ sb,             \
- int sinc, int *spos_p, int *sbpos_p)        \
-{                                            \
- short * __restrict__ buf = sb->buf;         \
- int sboffset = ARRAY_LEN(sb->old);          \
- int sbpos = (*sbpos_p) + sboffset;          \
- int spos = *spos_p;                         \
- int ns, d, ret = ns_to;                     \
- interp_start;                               \
-                                             \
- for (ns = 0; ns < ns_to; ns++)              \
- {                                           \
-  dst[ns] = interp_get(buf, sbpos, spos);    \
-  fmod_code;                                 \
-  spos += sinc;                              \
-  if (spos < 0x10000)                        \
-   continue;                                 \
-                                             \
-  sbpos += spos >> 16;                       \
-  spos = spos & 0xffff;                      \
-  if (unlikely(sbpos >= 28 + sboffset))      \
-  {                                          \
-    sbpos -= 28;                             \
-    d = decode_f(ctx, ch, sb);               \
-    if (d && ns < ret)                       \
-     ret = ns;                               \
-  }                                          \
-  interp_update;                             \
- }                                           \
-                                             \
- *spos_p = spos;                             \
- *sbpos_p = sbpos - sboffset;                \
- return ret;                                 \
+// decode_f(ctx, ch, buf, n) decodes n consecutive blocks to buf[2..],
+// buf[0], buf[1] must have the last 2 samples before the first block
+// (block j goes to buf[2 + 28*j], see decode_block_data()).
+// Returns 1 + the first block that ended the channel, or 0.
+
+// fmod: pitch changes every sample, decode as the position advances
+static noinline int do_samples_fmod(int * __restrict__ dst,
+ int (*decode_f)(void *ctx, int ch, short *, int), void *ctx,
+ int ch, int ns_to, sample_buf * __restrict__ sb,
+ int sinc, int *spos_p, int *sbpos_p)
+{
+ short * __restrict__ buf = sb->buf;
+ int sboffset = ARRAY_LEN(sb->old);
+ int sbpos = (*sbpos_p) + sboffset;
+ int spos = *spos_p;
+ int ns, d, ret = ns_to;
+
+ for (ns = 0; ns < ns_to; ns++)
+ {
+  dst[ns] = interp_gauss_get(buf, sbpos, spos);
+  sinc = FModChangeFrequency(spu.s_chan[ch].iRawPitch, ns, iFMod);
+  spos += sinc;
+  if (spos < 0x10000)
+   continue;
+
+  sbpos += spos >> 16;
+  spos = spos & 0xffff;
+  if (unlikely(sbpos >= 28 + sboffset))
+  {
+    sbpos -= 28;
+    memcpy(sb->old, sb->decode + (28-4), sizeof(sb->old));
+    d = decode_f(ctx, ch, sb->buf + 2, 1);
+    if (d && ns < ret)
+     ret = ns;
+  }
+ }
+
+ *spos_p = spos;
+ *sbpos_p = sbpos - sboffset;
+ return ret;
 }
 
-#define interp_none_start \
-  short fa = buf[sbpos]
-#define interp_none_get(...) fa
-#define interp_none_update fa = buf[sbpos]
+// Constant pitch: the blocks the position will pass are decoded first
+// to a linear buffer (up to LIN_BLOCKS at a time), then the output is
+// interpolated without any block checks. lin starts with a copy of
+// sb->buf (4 old + 28 current samples), new blocks follow at lin[32].
+#define LIN_BLOCKS 16
+#define make_do_samples(name, interp_loop)                    \
+static noinline int name(int * __restrict__ dst,              \
+ int (*decode_f)(void *ctx, int ch, short *, int), void *ctx, \
+ int ch, int ns_to, sample_buf * __restrict__ sb,             \
+ int sinc, int *spos_p, int *sbpos_p)                         \
+{                                                             \
+ short lin[LIN_BLOCKS * 28 + 32];                             \
+ const short * __restrict__ buf = sb->buf;                    \
+ int pos = ((*sbpos_p + 4) << 16) | *spos_p;                  \
+ int blocks = (((pos + ns_to * sinc) >> 16) - 4) / 28;        \
+ int ns = 0, ret = ns_to, j, k, n;                            \
+                                                              \
+ if (blocks > 0) {                                            \
+  memcpy(lin, sb->buf, sizeof(sb->buf));                      \
+  buf = lin;                                                  \
+ }                                                            \
+ for (;;)                                                     \
+ {                                                            \
+  k = blocks < LIN_BLOCKS ? blocks : LIN_BLOCKS;              \
+  if (k > 0) {                                                \
+   j = decode_f(ctx, ch, lin + 30, k);                        \
+   if (unlikely(j) && ret == ns_to)                           \
+    ret = ns + ((((4 + 28 * j) << 16) - pos + sinc - 1) / sinc) - 1; \
+  }                                                           \
+  blocks -= k;                                                \
+  n = ns_to - ns;                                             \
+  if (blocks > 0)                                             \
+   n = (((32 + 28 * k) << 16) - pos + sinc - 1) / sinc;       \
+  if (n > 0) {                                                \
+   interp_loop(dst + ns, buf, pos, sinc, n);                  \
+   ns += n;                                                   \
+   pos += n * sinc;                                           \
+  }                                                           \
+  if (k == 0)                                                 \
+   break;                                                     \
+  memmove(lin, lin + 28 * k, sizeof(sb->buf));                \
+  pos -= (28 * k) << 16;                                      \
+  if (blocks == 0)                                            \
+   break;                                                     \
+ }                                                            \
+ if (buf == lin)                                              \
+  memcpy(sb->buf, lin, sizeof(sb->buf));                      \
+                                                              \
+ *spos_p = pos & 0xffff;                                      \
+ *sbpos_p = (pos >> 16) - 4;                                  \
+ return ret;                                                  \
+}
+
+#define interp_none_get(buf, sbpos, spos) (buf)[sbpos]
 
 #define interp_simple_get(buf, sbpos, spos) \
-  (buf[sbpos-2] * (0x10000 - spos) + buf[sbpos-1] * spos) >> 16
+  (((buf)[(sbpos)-2] * (0x10000 - (spos)) + (buf)[(sbpos)-1] * (spos)) >> 16)
 
-make_do_samples(do_samples_nointerp, ,
-  interp_none_start, interp_none_get, interp_none_update)
-make_do_samples(do_samples_simple, ,
-  , interp_simple_get, )
+// dst[0..n-1] from buf at 16.16 sample positions pos, pos + sinc, ...
+#define make_interp_loop(name, interp_get) \
+static void name(int * __restrict__ dst, const short * __restrict__ buf, \
+ int pos, int sinc, int n) \
+{ \
+ for (; n > 0; n--, pos += sinc) \
+  *dst++ = interp_get(buf, pos >> 16, pos & 0xffff); \
+}
+
+#ifdef HAVE_ARMV5
+// arm_utils.S
+void interp_loop_none_arm(int *dst, const short *buf, int pos, int sinc, int n);
+void interp_loop_simple_arm(int *dst, const short *buf, int pos, int sinc, int n);
+#define interp_loop_none   interp_loop_none_arm
+#define interp_loop_simple interp_loop_simple_arm
+#else
+make_interp_loop(interp_loop_none, interp_none_get)
+make_interp_loop(interp_loop_simple, interp_simple_get)
+#endif
 #ifdef __aarch64__
-// the same, 8 and 4 samples at a time up to the end of each block (8: a Cortex-A53 runs in order, and has the others to work on
-// while it waits for one's loads and sums)
-static noinline int do_samples_gauss(int * __restrict__ dst,
- int (*decode_f)(void *ctx, int ch, sample_buf *), void *ctx,
- int ch, int ns_to, sample_buf * __restrict__ sb,
- int sinc_, int *spos_p, int *sbpos_p)
+// the same, 8 and 4 samples at a time (8: a Cortex-A53 runs in order, and has the others to work on while it waits for one's
+// loads and sums)
+static void interp_loop_gauss(int * __restrict__ dst, const short * __restrict__ buf,
+ int pos_, int sinc_, int n)
 {
  const short (*rows)[4] = (const short (*)[4])gauss;
- const short *buf = sb->buf;
- // sbpos and spos in one, 16.16; the 4 samples around it start at buf[pos >> 16]
- uint32_t pos = (*sbpos_p << 16) + (*spos_p & 0xffff);
+ // the 4 samples of a position are the ones before it: they start at buf[pos >> 16]
+ uint32_t pos = pos_ - (4 << 16);
  const uint32_t sinc = sinc_, sinc2 = sinc * 2, sinc3 = sinc * 3, sinc4 = sinc * 4;
- const uint32_t end = 28 << 16, end4 = end - sinc3, end8 = end - sinc * 7;
- int ns = 0, ret = ns_to;
 
  #define factors(p) vld1_s16(rows[(p) >> 8 & 0xff])
  #define samples(p) vld1_s16(&buf[(p) >> 16])
  #define products(p) vmull_s16(factors(p), samples(p))
 
- while (ns < ns_to)
+ for (; n >= 8; n -= 8, dst += 8, pos += sinc * 8)
  {
-  for (; pos < end8 && ns + 8 <= ns_to; ns += 8, pos += sinc * 8)
-  {
-   uint32_t p1 = pos + sinc, p2 = pos + sinc2, p3 = pos + sinc3;
-   uint32_t p4 = pos + sinc4, p5 = p1 + sinc4, p6 = p2 + sinc4, p7 = p3 + sinc4;
-   int16x4_t s0 = samples(pos), s1 = samples(p1), s2 = samples(p2), s3 = samples(p3);
-   int16x4_t s4 = samples(p4),  s5 = samples(p5), s6 = samples(p6), s7 = samples(p7);
-   int32x4_t m0 = vmull_s16(s0, factors(pos)), m1 = vmull_s16(s1, factors(p1));
-   int32x4_t m2 = vmull_s16(s2, factors(p2)),  m3 = vmull_s16(s3, factors(p3));
-   int32x4_t m4 = vmull_s16(s4, factors(p4)),  m5 = vmull_s16(s5, factors(p5));
-   int32x4_t m6 = vmull_s16(s6, factors(p6)),  m7 = vmull_s16(s7, factors(p7));
-   int32x4_t a0 = vpaddq_s32(m0, m1), a1 = vpaddq_s32(m2, m3);
-   int32x4_t a2 = vpaddq_s32(m4, m5), a3 = vpaddq_s32(m6, m7);
-   vst1q_s32(&dst[ns],     vshrq_n_s32(vpaddq_s32(a0, a1), 15));
-   vst1q_s32(&dst[ns + 4], vshrq_n_s32(vpaddq_s32(a2, a3), 15));
-  }
-  for (; pos < end4 && ns + 4 <= ns_to; ns += 4, pos += sinc4)
-  {
-   int32x4_t s01 = vpaddq_s32(products(pos), products(pos + sinc));
-   int32x4_t s23 = vpaddq_s32(products(pos + sinc2), products(pos + sinc3));
-   vst1q_s32(&dst[ns], vshrq_n_s32(vpaddq_s32(s01, s23), 15));
-  }
-  for (; pos < end && ns < ns_to; ns++, pos += sinc)
-   dst[ns] = vaddvq_s32(products(pos)) >> 15;
-
-  if (pos >= end)
-  {
-   pos -= end;
-   if (decode_f(ctx, ch, sb) && ns - 1 < ret)
-    ret = ns - 1;
-  }
+  uint32_t p1 = pos + sinc, p2 = pos + sinc2, p3 = pos + sinc3;
+  uint32_t p4 = pos + sinc4, p5 = p1 + sinc4, p6 = p2 + sinc4, p7 = p3 + sinc4;
+  int16x4_t s0 = samples(pos), s1 = samples(p1), s2 = samples(p2), s3 = samples(p3);
+  int16x4_t s4 = samples(p4),  s5 = samples(p5), s6 = samples(p6), s7 = samples(p7);
+  int32x4_t m0 = vmull_s16(s0, factors(pos)), m1 = vmull_s16(s1, factors(p1));
+  int32x4_t m2 = vmull_s16(s2, factors(p2)),  m3 = vmull_s16(s3, factors(p3));
+  int32x4_t m4 = vmull_s16(s4, factors(p4)),  m5 = vmull_s16(s5, factors(p5));
+  int32x4_t m6 = vmull_s16(s6, factors(p6)),  m7 = vmull_s16(s7, factors(p7));
+  int32x4_t a0 = vpaddq_s32(m0, m1), a1 = vpaddq_s32(m2, m3);
+  int32x4_t a2 = vpaddq_s32(m4, m5), a3 = vpaddq_s32(m6, m7);
+  vst1q_s32(dst,     vshrq_n_s32(vpaddq_s32(a0, a1), 15));
+  vst1q_s32(dst + 4, vshrq_n_s32(vpaddq_s32(a2, a3), 15));
  }
+ if (n >= 4)
+ {
+  int32x4_t s01 = vpaddq_s32(products(pos), products(pos + sinc));
+  int32x4_t s23 = vpaddq_s32(products(pos + sinc2), products(pos + sinc3));
+  vst1q_s32(dst, vshrq_n_s32(vpaddq_s32(s01, s23), 15));
+  n -= 4, dst += 4, pos += sinc4;
+ }
+ for (; n > 0; n--, pos += sinc)
+  *dst++ = vaddvq_s32(products(pos)) >> 15;
+
  #undef products
  #undef samples
  #undef factors
-
- *spos_p = pos & 0xffff;
- *sbpos_p = pos >> 16;
- return ret;
 }
 #else
-make_do_samples(do_samples_gauss, ,
-  , interp_gauss_get, )
+make_interp_loop(interp_loop_gauss, interp_gauss_get)
 #endif
-make_do_samples(do_samples_cubic, ,
-  , interp_cubic_get, )
-make_do_samples(do_samples_fmod,
-  sinc = FModChangeFrequency(spu.s_chan[ch].iRawPitch, ns, iFMod),
-  , interp_gauss_get, )
+make_interp_loop(interp_loop_cubic, interp_cubic_get)
+
+make_do_samples(do_samples_nointerp, interp_loop_none)
+make_do_samples(do_samples_simple, interp_loop_simple)
+make_do_samples(do_samples_gauss, interp_loop_gauss)
+make_do_samples(do_samples_cubic, interp_loop_cubic)
 
 INLINE int do_samples_adpcm(int *dst,
- int (*decode_f)(void *ctx, int ch, sample_buf *), void *ctx,
+ int (*decode_f)(void *ctx, int ch, short *, int), void *ctx,
  int ch, int ns_to, int fmod, sample_buf *sb, int sinc, int *spos, int *sbpos)
 {
  int interp = spu.interpolation;
@@ -777,7 +868,7 @@ static void do_channels(int ns_to)
    if (s_chan->bNoise)
     d = do_samples_noise(ChanBuf, ch, ns_to);
    else
-    d = do_samples_adpcm(ChanBuf, decode_block, NULL, ch, ns_to, s_chan->bFMod,
+    d = do_samples_adpcm(ChanBuf, decode_blocks, NULL, ch, ns_to, s_chan->bFMod,
           &spu.sb[ch], s_chan->sinc, &s_chan->spos, &s_chan->iSBPos);
 
    if (!s_chan->bStarting) {
@@ -884,31 +975,37 @@ static void thread_work_wait_sync(struct work_item *work, int force);
 static void thread_sync_caches(void);
 static int  thread_get_i_done(void);
 
-static int decode_block_work(void *context, int ch, sample_buf *sb)
+static int decode_blocks_work(void *context, int ch, short *buf, int n)
 {
  const unsigned char *ram = spu.spuMemC;
  int predict_nr, shift_factor, flags;
  struct work_item *work = context;
  int start = work->ch[ch].start;
  int loop = work->ch[ch].loop;
+ int j;
 
- predict_nr = ram[start];
- shift_factor = predict_nr & 0xf;
- predict_nr >>= 4;
+ for (j = 0; j < n; j++)
+ {
+  predict_nr = ram[start];
+  shift_factor = predict_nr & 0xf;
+  predict_nr >>= 4;
 
- memcpy(sb->old, sb->decode + (28-4), sizeof(sb->old));
- decode_block_data(sb->decode, ram + start + 2, predict_nr, shift_factor);
+  decode_block_data(buf + 28 * j, ram + start + 2,
+   predict_nr, shift_factor);
 
- flags = ram[start + 1];
- if (flags & 4)
-  loop = start;                            // loop adress
+  flags = ram[start + 1];
+  if (flags & 4)
+   loop = start;                           // loop adress
 
- start += 16;
+  start += 16;
 
- if (flags & 1)                            // 1: stop/loop
-  start = loop;
+  if (flags & 1)                           // 1: stop/loop
+   start = loop;
 
- work->ch[ch].start = start & 0x7ffff;
+  start &= 0x7ffff;
+ }
+
+ work->ch[ch].start = start;
  work->ch[ch].loop = loop;
 
  return 0;
@@ -974,7 +1071,7 @@ static void queue_channel_work(int ns_to, unsigned int silentch)
     if (s_chan->bNoise)
      d = do_samples_noise(tmpFMod, ch, ns_to);
     else
-     d = do_samples_gauss(tmpFMod, decode_block, NULL, ch, ns_to,
+     d = do_samples_gauss(tmpFMod, decode_blocks, NULL, ch, ns_to,
           &spu.sb[ch], s_chan->sinc, &s_chan->spos, &s_chan->iSBPos);
     if (!s_chan->bStarting) {
      d = MixADSR(tmpFMod, &s_chan->ADSRX, d);
@@ -1048,7 +1145,7 @@ static void do_channel_work(struct work_item *work)
    if (work->ch[ch].bNoise)
     do_lsfr_samples(ChanBuf, d, work->ctrl, &spu.dwNoiseCount, &spu.dwNoiseVal);
    else
-    do_samples_adpcm(ChanBuf, decode_block_work, work, ch, d, work->ch[ch].bFMod,
+    do_samples_adpcm(ChanBuf, decode_blocks_work, work, ch, d, work->ch[ch].bFMod,
           &spu.sb_thread[ch], work->ch[ch].sinc, &spos, &sbpos);
 
    d = MixADSR(ChanBuf, &work->ch[ch].adsr, d);
@@ -1277,9 +1374,12 @@ void schedule_next_irq(void)
 
  for (ch = 0; ch < MAXCHAN; ch++)
  {
-  if (spu.dwChannelDead & (1 << ch))
+  unsigned char *pos = spu.s_chan[ch].pCurr;
+  if (spu.dwNewChannel & (1 << ch))
+   pos = new_chan_start_addr(ch);
+  else if (spu.dwChannelDead & (1 << ch))
    continue;
-  if ((unsigned long)(spu.pSpuIrq - spu.s_chan[ch].pCurr) > IRQ_NEAR_BLOCKS * 16
+  if ((unsigned long)(spu.pSpuIrq - pos) > IRQ_NEAR_BLOCKS * 16
     && (unsigned long)(spu.pSpuIrq - spu.s_chan[ch].pLoop) > IRQ_NEAR_BLOCKS * 16)
    continue;
   if (spu.s_chan[ch].sinc == 0)

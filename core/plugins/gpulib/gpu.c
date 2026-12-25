@@ -477,7 +477,7 @@ const unsigned char cmd_lengths[256] =
 	5, 5, 5, 5, 8, 8, 8, 8, 7, 7, 7, 7, 11, 11, 11, 11,
 	2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, // 40
 	3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4,
-	2, 2, 2, 2, 3, 3, 3, 3, 1, 1, 1, 1, 0, 0, 0, 0, // 60
+	2, 2, 2, 2, 3, 3, 3, 3, 1, 1, 1, 1, 2, 2, 2, 2, // 60
 	1, 1, 1, 1, 2, 2, 2, 2, 1, 1, 1, 1, 2, 2, 2, 2,
 	3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, // 80
 	3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3,
@@ -489,18 +489,27 @@ const unsigned char cmd_lengths[256] =
 	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 };
 
+static inline uint16_t gpu_pixel_mask(uint16_t pixel)
+{
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+  return -(uint16_t)!!(pixel & HTOLE16(0x8000));
+#else
+  return (int16_t)pixel >> 15;
+#endif
+}
+
 // this isn't very useful so should be rare
 void cpy_mask(uint16_t *dst, const uint16_t *src, int l, uint32_t r6)
 {
   int i;
   if (r6 == 1) {
     for (i = 0; i < l; i++)
-      dst[i] = src[i] | 0x8000;
+      dst[i] = src[i] | HTOLE16(0x8000);
   }
   else {
-    uint16_t msb = r6 << 15;
+    uint16_t msb = HTOLE16(r6 << 15);
     for (i = 0; i < l; i++) {
-      uint16_t mask = (int16_t)dst[i] >> 15;
+      uint16_t mask = gpu_pixel_mask(dst[i]);
       dst[i] = (dst[i] & mask) | ((src[i] | msb) & ~mask);
     }
   }
@@ -652,7 +661,7 @@ int do_vram_copy(uint16_t *vram, const uint32_t *ex_regs, const uint32_t *params
   const uint32_t dy = (LE32TOH(params[2]) >> 16) & 0x1FF;
   uint32_t w =  ((LE32TOH(params[3]) - 1) & 0x3FF) + 1;
   uint32_t h = (((LE32TOH(params[3]) >> 16) - 1) & 0x1FF) + 1;
-  uint16_t msb = ex_regs[6] << 15;
+  uint16_t msb = HTOLE16(ex_regs[6] << 15);
   uint16_t lbuf[128];
   uint32_t x, y;
 
@@ -784,7 +793,8 @@ static noinline int do_cmd_list_skip(struct psx_gpu *gpu, uint32_t *data, int li
         h = LE16TOH(slist[7]) & 0x1FF;
         gput_sum(cyc_sum, cyc, gput_sprite(w, h));
         break;
-      case 0x68 ... 0x6b: gput_sum(cyc_sum, cyc, gput_sprite(1, 1));   break;
+      case 0x68 ... 0x6b:
+      case 0x6c ... 0x6f: gput_sum(cyc_sum, cyc, gput_sprite(1, 1));   break;
       case 0x70 ... 0x73:
       case 0x74 ... 0x77: gput_sum(cyc_sum, cyc, gput_sprite(8, 8));   break;
       case 0x78 ... 0x7b:
@@ -1230,7 +1240,7 @@ void GPUrearmedCallbacks(const struct rearmed_cbs *cbs)
   if (gpu.state.allow_interlace > 1)
     gpu.state.allow_interlace = (cbs->gpu_hacks & GPU_HACK_NEEDS_INTERLACE) ? 3 : 2;
   gpu.state.enhancement_enable = cbs->gpu_neon.enhancement_enable;
-  gpu.state.enhancement_active = 0;
+  gpu.state.enhancement_active = gpu.state.enhancement_was_active = 0;
   gpu.state.downscale_enable = cbs->scale_hires;
   gpu.state.use_alternative_flip = cbs->alt_flip;
   gpu.state.screen_centering_type_default = cbs->screen_centering_type_default;

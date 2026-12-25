@@ -1,3 +1,5 @@
+// From PCSX ReARMed, changed for Deadstation 1 by tyrannotorus since 2026-12-24: https://github.com/tyrannotorus/emulator-deadstation-1
+//
 /***************************************************************************
  *   Copyright (C) 2007 Ryan Schultz, PCSX-df Team, PCSX team              *
  *                                                                         *
@@ -382,10 +384,8 @@ int LoadCdromFile(const char *filename, int full, EXE_HEADER *head, u8 *time_bcd
 	memcpy(head, buf + 12, sizeof(EXE_HEADER));
 
 	if (full) {
-		size = SWAP32(head->t_size);
-		addr = SWAP32(head->t_addr);
-
-		psxCpu->Clear(addr, size / 4);
+		u32 size0 = size = SWAP32(head->t_size);
+		u32 addr0 = addr = SWAP32(head->t_addr);
 
 		while (size & ~2047) {
 			READTRACK();
@@ -398,6 +398,9 @@ int LoadCdromFile(const char *filename, int full, EXE_HEADER *head, u8 *time_bcd
 			size -= 2048;
 			addr += 2048;
 		}
+		// (from where it was loaded: addr is past its end by now)
+		psxCpu->Clear(addr0, size0 / 4);
+
 		// exe from cd doesn't count as manually loaded
 		free(manuallyLoadedExePath);
 		manuallyLoadedExePath = NULL;
@@ -707,13 +710,32 @@ int CheckResetManualExe()
 // STATES
 
 #ifndef HAVE_LIBRETRO
-#ifdef USE_MINIZ
-#error "need real zlib for gz* funcs, sorry"
+#define STATE_BUF_SIZE (128 * 1024)
+#define STATE_CHUNK (STATE_BUF_SIZE / 2)
+
+#if defined(USE_MINIZ)
+#define STATE_WMODE "wb"
+#elif defined(_3DS) && ZLIB_VERNUM >= 0x1252
+// o3DS deflate is very slow (~3s per state even at level 1), write plain
+// files (gzread reads them transparently)
+#define STATE_WMODE "wbT"
+#else
+// level 1 deflates 2-3x faster than the default 6 for only ~2-3% larger files
+#define STATE_WMODE "wb1"
 #endif
 
+// note: USE_MINIZ makes gz* uncompressed stdio, see zlib_wrapper.h
 static void *zlib_open(const char *name, const char *mode)
 {
-	return gzopen(name, mode);
+	gzFile f = gzopen(name, mode[0] == 'w' ? STATE_WMODE : mode);
+	if (f) {
+#if defined(USE_MINIZ)
+		setvbuf(f, NULL, _IOFBF, STATE_BUF_SIZE);
+#elif ZLIB_VERNUM >= 0x1240
+		gzbuffer(f, STATE_BUF_SIZE);
+#endif
+	}
+	return f;
 }
 
 static int zlib_read(void *file, void *buf, u32 len)
@@ -723,7 +745,20 @@ static int zlib_read(void *file, void *buf, u32 len)
 
 static int zlib_write(void *file, const void *buf, u32 len)
 {
-	return gzwrite(file, buf, len);
+	u32 done = 0;
+	int ret;
+	// Prevent writes at file offsets misaligned with the source buffer,
+	// which are real bad on 3ds (~15s/MB). Pieces smaller than zlib's buffer
+	// are passed so it never does something like
+	// write(fd, buffered_leftovers, odd_len); write(fd, big_buf_directly, len);
+	while (done < len) {
+		u32 n = len - done < STATE_CHUNK ? len - done : STATE_CHUNK;
+		ret = gzwrite(file, (const char *)buf + done, n);
+		if (ret <= 0)
+			return done ? (int)done : ret;
+		done += ret;
+	}
+	return done;
 }
 
 static long zlib_seek(void *file, long offs, int whence)
