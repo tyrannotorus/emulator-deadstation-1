@@ -1,3 +1,4 @@
+// From PCSX ReARMed, changed for Deadstation 1 by tyrannotorus since 2026-12-24: https://github.com/tyrannotorus/emulator-deadstation-1
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
  *   Mupen64plus - new_dynarec.c                                           *
  *   Copyright (C) 2009-2011 Ari64                                         *
@@ -3234,10 +3235,17 @@ enum {
   MTYPE_1F80,
 };
 
+// code in the BIOS or the a0 mirror: may be running with the cache isolated,
+// its accesses to the start of RAM must go through the memhandlers
+static int is_uncached_code(const struct compile_state *st)
+{
+  return (st->start >> 20) == 0xbfc || (st->start >> 24) == 0xa0;
+}
+
 static int get_ptr_mem_type(struct compile_state *st, u_int a)
 {
   if(a < 0x00200000) {
-    if(a<0x1000&&((st->start>>20)==0xbfc||(st->start>>24)==0xa0))
+    if (a < 0x1000 && is_uncached_code(st))
       // return wrong, must use memhandler for BIOS self-test to pass
       // 007 does similar stuff from a00 mirror, weird stuff
       return MTYPE_8000;
@@ -5118,7 +5126,9 @@ static void do_grpstub(struct compile_state *st, int n)
            : get_reg(i_regs->regmap, dops[i].rs2);
     void *jnext;
     assert(rt >= 0);
-    if (!ram_offset || ro >= 0) {
+    // uncached code: no RAM shortcut, get_ptr_mem_type() may have sent it
+    // here for the memhandler (the BIOS's FlushCache would clear real RAM)
+    if (!is_uncached_code(st) && (!ram_offset || ro >= 0)) {
       emit_addimm(a, lo, t);
       emit_andimm(t, 0x1fffffff, t);
 #if defined(__aarch64__)

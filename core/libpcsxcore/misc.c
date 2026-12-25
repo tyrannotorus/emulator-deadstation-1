@@ -1,3 +1,5 @@
+// From PCSX ReARMed, changed for Deadstation 1 by tyrannotorus since 2026-12-24: https://github.com/tyrannotorus/emulator-deadstation-1
+//
 /***************************************************************************
  *   Copyright (C) 2007 Ryan Schultz, PCSX-df Team, PCSX team              *
  *                                                                         *
@@ -383,7 +385,7 @@ int LoadCdromFile(const char *filename, int full, EXE_HEADER *head, u8 *time_bcd
 
 	if (full) {
 		u32 size0 = size = SWAP32(head->t_size);
-		addr = SWAP32(head->t_addr);
+		u32 addr0 = addr = SWAP32(head->t_addr);
 
 		while (size & ~2047) {
 			READTRACK();
@@ -396,7 +398,8 @@ int LoadCdromFile(const char *filename, int full, EXE_HEADER *head, u8 *time_bcd
 			size -= 2048;
 			addr += 2048;
 		}
-		psxCpu->Clear(addr, size0 / 4);
+		// (from where it was loaded: addr is past its end by now)
+		psxCpu->Clear(addr0, size0 / 4);
 
 		// exe from cd doesn't count as manually loaded
 		free(manuallyLoadedExePath);
